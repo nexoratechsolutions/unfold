@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nexoratechsolutions.github.io/unfold/sitemap.xml

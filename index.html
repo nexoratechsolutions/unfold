@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unfold — OCR any page into text and voice, in your browser</title>
+<meta name="description" content="Turn a photo, scan or PDF into structured text — Markdown, HTML, JSON, DocLang — and hear it read aloud in English or Urdu. Runs on your device, works offline, nothing is uploaded.">
+<link rel="canonical" href="https://nexoratechsolutions.github.io/unfold/">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131110" media="(prefers-color-scheme: dark)">
+
+<!-- social preview -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Unfold">
+<meta property="og:url" content="https://nexoratechsolutions.github.io/unfold/">
+<meta property="og:title" content="Unfold — any page into text and voice">
+<meta property="og:description" content="OCR and on-device speech for photos, scans and PDFs. Markdown, HTML, JSON and DocLang out; English and Urdu voices. No upload, no API key, offline after the first run.">
+<meta property="og:image" content="https://nexoratechsolutions.github.io/unfold/assets/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Unfold — any page into structured text and voice, on your device">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Unfold — any page into text and voice">
+<meta name="twitter:description" content="OCR and on-device speech for photos, scans and PDFs, including Urdu Nastaliq. Runs in the browser, offline after the first download.">
+<meta name="twitter:image" content="https://nexoratechsolutions.github.io/unfold/assets/social-card.png">
+<meta name="twitter:image:alt" content="Unfold — page to text and voice, on your device">
+
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d7263'/%3E%3Cpath d='M22 12h13.6L46.4 22.8V48a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4Z' fill='%23fffdf8'/%3E%3Cpath d='M35.6 12.2 46.2 22.8H38a2.4 2.4 0 0 1-2.4-2.4Z' fill='%238fe3d0'/%3E%3Cpath d='M24 31.6h16M24 38.6h11.4' stroke='%230d7263' stroke-width='3.2' stroke-linecap='round' opacity='.34'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Unfold">
+<meta name="application-name" content="Unfold">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- the only hosts the page talks to, and only for model weights -->
+<link rel="preconnect" href="https://huggingface.co" crossorigin>
+<link rel="preconnect" href="https://us.aws.cdn.hf.co" crossorigin>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Unfold",
+  "url": "https://nexoratechsolutions.github.io/unfold/",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Any (web browser)",
+  "browserRequirements": "WebAssembly with SIMD; WebGPU optional",
+  "description": "Turn a photo, scan or PDF of a page into structured text (DocLang, Markdown, HTML, JSON) and read it aloud with on-device neural voices, including Urdu. Nothing is uploaded.",
+  "image": "https://nexoratechsolutions.github.io/unfold/assets/social-card.png",
+  "screenshot": "https://nexoratechsolutions.github.io/unfold/assets/screenshot.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "featureList": [
+    "In-browser OCR and layout recovery",
+    "DocLang, Markdown, HTML and JSON export",
+    "Urdu Nastaliq OCR fallback with Tesseract",
+    "sanoTTS neural voices in 15 languages",
+    "443K-parameter Urdu voice",
+    "Offline after the first model download",
+    "Custom voice packs and voice profiles"
+  ],
+  "license": "https://github.com/nexoratechsolutions/unfold/blob/main/LICENSE",
+  "isAccessibleForFree": true
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#mainContent">Skip to page content</a>
+<noscript>
+  <div class="prose" style="padding-top:18px">
+    <p><strong>Unfold needs JavaScript</strong> — the OCR and speech models run in your browser. Read
+    <a href="models.html">what the models are and what they cost</a> without it, or enable JavaScript to parse a page.</p>
+  </div>
+</noscript>
+
+<header class="topbar">
+  <a class="brand" href="./">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M9 5.6h8.2l7.8 7.8V24a2.6 2.6 0 0 1-2.6 2.6H9A2.6 2.6 0 0 1 6.4 24V8.2A2.6 2.6 0 0 1 9 5.6Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M17 5.7l7.5 7.5h-4.9A2.6 2.6 0 0 1 17 10.6Z" fill="currentColor"/>
+      <path d="M10.6 19.5h6.4M10.6 23.2h4.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" opacity=".5"/>
+    </svg>
+    <span class="brand-text">
+      <strong>Unfold</strong>
+      <em>page → text and voice, on your device</em>
+    </span>
+  </a>
+
+  <div class="topbar-actions">
+    <button class="icon-btn" id="libraryBtn" type="button" title="Library — saved documents, bookmarks, search" aria-label="Library">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h4a2 2 0 0 1 2 2v13a2.5 2.5 0 0 0-2.5-2.5H5z"/><path d="M19 4.5h-4a2 2 0 0 0-2 2v13a2.5 2.5 0 0 1 2.5-2.5H19z"/></svg>
+    </button>
+    <button class="icon-btn" id="assistantBtn" type="button" title="Reading assistant — summary, key points, questions, study notes" aria-label="Reading assistant">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 13.6 9l4.4 1.6-4.4 1.6L12 16.5l-1.6-4.3L6 10.6 10.4 9z"/><path d="M18 15.5l.8 2.1 2.2.8-2.2.8-.8 2.1-.8-2.1-2.2-.8 2.2-.8z"/></svg>
+    </button>
+    <button class="icon-btn" id="readBtn" type="button" title="Reading settings — typography, focus, pronunciation" aria-label="Reading settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+    </button>
+    <button class="pill install" id="installBtn" type="button" hidden title="Install Unfold as an app">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4"/><path d="M5 18h14"/></svg>
+      <span>Install</span>
+    </button>
+    <button class="pill" id="storagePill" type="button" title="Model cache on this device">
+      <span class="dot" id="storageDot"></span>
+      <span id="storageLabel">Model not downloaded</span>
+    </button>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+    </button>
+    <a class="icon-btn" href="https://huggingface.co/ibm-granite/granite-docling-v2-500m" target="_blank" rel="noopener" title="Granite Docling V2 on Hugging Face" aria-label="Model on Hugging Face">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+    </a>
+  </div>
+</header>
+
+<main class="app" id="mainContent">
+
+  <!-- ───────────────────────────── controls ───────────────────────────── -->
+  <aside class="panel left" id="leftPanel">
+
+    <section class="block firstrun" id="firstRun" hidden>
+      <div class="block-head">
+        <h2>Start here</h2>
+        <button class="link-btn" id="firstRunClose" type="button">hide</button>
+      </div>
+      <ol class="firstrun-steps">
+        <li><b>Scan</b> a page, drop a photo or paste from the clipboard.</li>
+        <li><b>Run</b> the OCR — the page never leaves this device.</li>
+        <li><b>Listen</b>, tap a block to hear it, bookmark it; every page is kept in your library.</li>
+      </ol>
+      <p class="muted small">Works offline once installed. No account, no upload, no cloud.</p>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Page</h2>
+        <span class="hint">PNG · JPG · PDF</span>
+      </div>
+
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept="image/*,application/pdf" multiple hidden>
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        <span class="drop-title">Drop a page here</span>
+        <span class="drop-sub">or click to browse · paste with <kbd>⌘V</kbd></span>
+      </label>
+
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+      <button class="chip scan" id="scanBtn" type="button">Scan with camera</button>
+      <ul class="pages" id="pages"></ul>
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <h2>Engine</h2>
+        <button class="link-btn" id="engineHelpBtn" type="button">compare</button>
+      </div>
+
+      <div class="engines" id="engines" role="radiogroup" aria-label="Inference engine">
+
+        <label class="engine" data-engine="liteparse">
+          <input type="radio" name="engine" value="liteparse" checked>
+          <span class="engine-body">
+            <span class="engine-row">
+              <span class="engine-name">LiteParse · OCRia Nano</span>
+              <span class="tag accent">8.1M · private</span>
+            </span>
+            <span class="engine-meta">Runs on CPU · ~54 MB once</span>
+          </span>
+        </label>
+
+        <label class="engine" data-engine="browser">
+          <input type="radio" name="engine" value="browser">
+          <span class="engine-body">
+            <span class="engine-row">
+              <span class="engine-name">In this browser</span>
+              <span class="tag accent">private</span>
+            </span>
+            <span class="engine-meta">Granite Docling 258M · q4 · ~385 MB once</span>
+          </span>
+        </label>
+
+        <label class="engine" data-engine="endpoint">
+          <input type="radio" name="engine" value="endpoint">
+          <span class="engine-body">
+            <span class="engine-row">
+              <span class="engine-name">Granite Docling V2</span>
+              <span class="tag">500M / 2B</span>
+            </span>
+            <span class="engine-meta">Any OpenAI-compatible endpoint</span>
+          </span>
+        </label>
+
+        <label class="engine" data-engine="sample">
+          <input type="radio" name="engine" value="sample">
+          <span class="engine-body">
+            <span class="engine-row">
+              <span class="engine-name">Sample output</span>
+              <span class="tag">instant</span>
+            </span>
+            <span class="engine-meta">Cached result, no download</span>
+          </span>
+        </label>
+
+      </div>
+
+      <div class="engine-opts" id="scriptOpts">
+        <div class="opt-row">
+          <span class="opt-label">Script</span>
+          <select id="scriptSelect" class="select">
+            <option value="auto">Latin — LiteParse OCRia</option>
+            <option value="urdu">Arabic script / Urdu — Tesseract</option>
+          </select>
+        </div>
+        <p class="opt-note">Nastaliq is hard for small models: 58% character error measured on a rendered Urdu page, 75% for the RTL recogniser. Printed Naskh does better. Latin pages are far more accurate.</p>
+      </div>
+
+      <div class="engine-opts" id="browserOpts">
+        <div class="opt-row">
+          <span class="opt-label">Weights</span>
+          <select id="quantSelect" class="select">
+            <option value="auto">Auto — best for this device</option>
+            <option value="q4">q4 · ~385 MB · smallest</option>
+            <option value="int8">int8 · ~410 MB · sharper</option>
+            <option value="fp16">fp16 · ~610 MB · WebGPU only</option>
+          </select>
+        </div>
+        <p class="opt-note" id="deviceNote">Checking this device…</p>
+      </div>
+
+      <div class="engine-opts" id="endpointOpts" hidden>
+        <label class="field">
+          <span class="opt-label">Base URL</span>
+          <input class="input" id="endpointUrl" type="url" placeholder="https://your-gpu-box.example.com/v1" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">
+          <span class="opt-label">Model</span>
+          <input class="input" id="endpointModel" type="text" value="granite-docling-v2-500m" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">
+          <span class="opt-label">API key <em>optional</em></span>
+          <input class="input" id="endpointKey" type="password" placeholder="sk-…" autocomplete="off">
+        </label>
+        <p class="opt-note">Serve it with <code>vllm serve ibm-granite/granite-docling-v2-500m</code>. The page calls it straight from your browser, so the server must allow CORS.</p>
+      </div>
+
+      <div class="engine-opts" id="sampleOpts" hidden>
+        <p class="opt-note">Shows a real parse of the demo page, cached in the app. Handy on a phone or when you just want to look around.</p>
+      </div>
+    </section>
+
+    <section class="block" id="promptBlock">
+      <div class="block-head">
+        <h2>Ask for</h2>
+        <span class="hint" id="promptHint">whole page</span>
+      </div>
+      <div class="chips" id="tasks" role="group" aria-label="Task prompt">
+        <button class="chip on" data-task="">Whole page</button>
+        <button class="chip" data-task="table">Tables</button>
+        <button class="chip" data-task="formula">Formulas</button>
+        <button class="chip" data-task="picture">Pictures</button>
+        <button class="chip" data-task="code">Code</button>
+        <button class="chip" data-task="layout">Text + boxes</button>
+        <button class="chip" data-task="detailed">Describe pictures</button>
+      </div>
+      <p class="opt-note" id="promptNote">V2 task prompts. The 258M browser model always converts the full page.</p>
+    </section>
+
+    <div class="runbar">
+      <button class="primary" id="runBtn" type="button" disabled>
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="runLabel">Run</span>
+      </button>
+      <div class="runbar-meta">
+        <div class="bar" id="progressBar"><i></i></div>
+        <p class="status" id="status" role="status" aria-live="polite">Pick a page to start.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ───────────────────────────── stage ───────────────────────────── -->
+  <section class="stage">
+    <div class="stage-bar">
+      <div class="seg" id="viewSeg" role="tablist" aria-label="View">
+        <button role="tab" class="on" data-view="overlay">Layout</button>
+        <button role="tab" data-view="plain">Plain</button>
+      </div>
+      <div class="stage-tools">
+        <span class="page-label" id="pageLabel">—</span>
+        <div class="zoom">
+          <button class="icon-btn sm" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+          <button class="zoom-val" id="zoomVal" type="button" title="Fit to width">100%</button>
+          <button class="icon-btn sm" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="empty" id="empty">
+        <p class="eyebrow">OCR · layout · speech</p>
+        <h1>Any page,<br><em>structured.</em></h1>
+        <p class="lede">Headings, paragraphs, tables, formulas and reading order — recovered from a single page image, returned as DocLang, Markdown, HTML or JSON, and read back to you in English or Urdu.</p>
+        <div class="samples" id="samples">
+          <button class="sample-card" data-sample="report" type="button">
+            <img class="sample-thumb" id="thumbReport" alt="" width="132" height="165" decoding="async" loading="lazy">
+            <span class="sample-name">Quarterly report</span>
+            <span class="sample-desc">tables · headings · footnotes</span>
+          </button>
+          <button class="sample-card" data-page="paper" type="button">
+            <img class="sample-thumb" id="thumbPaper" alt="" width="132" height="165" decoding="async" loading="lazy">
+            <span class="sample-name">Research paper</span>
+            <span class="sample-desc">two columns · formulas</span>
+          </button>
+          <button class="sample-card" data-page="urdu" type="button">
+            <img class="sample-thumb" id="thumbUrdu" alt="" width="132" height="165" decoding="async" loading="lazy">
+            <span class="sample-name">Urdu page</span>
+            <span class="sample-desc">Nastaliq · right to left</span>
+          </button>
+        </div>
+        <p class="empty-foot">Nothing leaves your device. The first run downloads the model once, then it is cached here.</p>
+      </div>
+
+      <div class="page" id="pageBox" hidden>
+        <img id="pageImg" alt="Page being parsed">
+        <div class="overlay" id="overlay"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────────────────────── output ───────────────────────────── -->
+  <aside class="panel right">
+    <div class="out-head">
+      <div class="tabs" id="outTabs" role="tablist" aria-label="Output format">
+        <button role="tab" class="on" data-tab="preview">Preview</button>
+        <button role="tab" data-tab="markdown">Markdown</button>
+        <button role="tab" data-tab="doclang">DocLang</button>
+        <button role="tab" data-tab="json">JSON</button>
+      </div>
+      <div class="out-tools">
+        <button class="icon-btn sm" id="copyBtn" type="button" title="Copy" aria-label="Copy output">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A2.5 2.5 0 0 0 12.5 3h-6A3.5 3.5 0 0 0 3 6.5v6A2.5 2.5 0 0 0 5.5 15"/></svg>
+        </button>
+        <button class="icon-btn sm" id="downloadBtn" type="button" title="Download" aria-label="Download output">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 17v1.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="listen" id="listenBar" hidden>
+      <button class="listen-play" id="playBtn" type="button" aria-label="Read this page aloud">
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="7" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.2" fill="currentColor" stroke="none"/></svg>
+        <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="icon-btn sm listen-stop" id="stopBtn" type="button" title="Stop" aria-label="Stop" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="icon-btn sm" id="prevBtn" type="button" title="Previous sentence" aria-label="Previous sentence" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M15 12 7 6v12z"/></svg>
+      </button>
+      <button class="icon-btn sm" id="nextBtn" type="button" title="Next sentence" aria-label="Next sentence" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M9 12l8-6v12z"/></svg>
+      </button>
+      <button class="chip voice-chip" id="voiceBtn" type="button" title="Voice — model, language, voice, speed, character" aria-haspopup="dialog">
+        <span id="voiceName">Voice</span> ▾
+      </button>
+      <button class="chip" id="markBtn" type="button" title="Bookmark the sentence being read" hidden>☆ Bookmark</button>
+      <button class="chip" id="wavBtn" type="button" title="Synthesize the whole page to one WAV file" hidden>WAV</button>
+      <button class="icon-btn sm" id="studioBtn" type="button" title="Voice studio — models, voices, custom packs, benchmarks" aria-label="Voice studio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9m4 0h3M4 16h4m4 0h8"/><circle cx="15" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg>
+      </button>
+      <span class="listen-meta" id="listenMeta" role="status" aria-live="polite">Read aloud</span>
+      <div class="listen-progress" aria-hidden="true"><i id="readBar"></i></div>
+    </div>
+
+    <div class="out-body" id="outBody">
+      <div class="pane paper" id="pane-preview" role="tabpanel">
+        <div class="placeholder">
+          <p>Output lands here.</p>
+          <p class="muted">A parsed page, its Markdown, the raw DocLang stream and structured JSON.</p>
+        </div>
+      </div>
+      <pre class="pane code" id="pane-markdown" role="tabpanel" hidden></pre>
+      <pre class="pane code doclang" id="pane-doclang" role="tabpanel" hidden></pre>
+      <pre class="pane code" id="pane-json" role="tabpanel" hidden></pre>
+    </div>
+
+    <div class="out-stats" id="stats">
+      <span class="stat"><b>—</b> elements</span>
+      <span class="stat"><b>—</b> tables</span>
+      <span class="stat"><b>—</b> formulas</span>
+      <span class="stat"><b>—</b> ms / page</span>
+    </div>
+  </aside>
+</main>
+
+
+<!-- voice studio: models, voices, custom packs, benchmarks -->
+<dialog class="sheet wide" id="voiceSheet">
+  <div class="sheet-head">
+    <h2>Voice studio</h2>
+    <div class="seg" id="studioTabs" role="tablist" aria-label="Voice studio section">
+      <button role="tab" data-studio="models" class="on">Models</button>
+      <button role="tab" data-studio="voices">Voices</button>
+      <button role="tab" data-studio="custom">Custom</button>
+      <button role="tab" data-studio="bench">Bench</button>
+    </div>
+    <button class="icon-btn sm" id="studioClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="studio-body">
+    <section class="studio-pane" id="studio-models" role="tabpanel"></section>
+    <section class="studio-pane" id="studio-voices" role="tabpanel" hidden></section>
+    <section class="studio-pane" id="studio-custom" role="tabpanel" hidden></section>
+    <section class="studio-pane" id="studio-bench" role="tabpanel" hidden></section>
+  </div>
+  <p class="sheet-note" id="studioNote">Weights are downloaded once, kept in the browser cache, and reused offline. Nothing is uploaded.</p>
+</dialog>
+
+<!-- engine comparison sheet -->
+<dialog class="sheet" id="engineSheet">
+  <div class="sheet-head">
+    <h2>Which engine?</h2>
+    <button class="icon-btn sm" id="sheetClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <table class="compare">
+    <thead><tr><th></th><th>258M in browser</th><th>V2 500M</th><th>V2 2B</th></tr></thead>
+    <tbody>
+      <tr><th>Runs</th><td>Your device (WebGPU / WASM)</td><td>Your endpoint</td><td>Your endpoint</td></tr>
+      <tr><th>Download</th><td>~150 MB, once</td><td>none</td><td>none</td></tr>
+      <tr><th>Accuracy<sup>†</sup></th><td>76.7%</td><td>94.0%</td><td>95.8%</td></tr>
+      <tr><th>Speed</th><td>seconds to minutes<sup>‡</sup></td><td>18.5 pages/s</td><td>10.1 pages/s</td></tr>
+      <tr><th>Offline</th><td>yes</td><td>no</td><td>no</td></tr>
+      <tr><th>Privacy</th><td>nothing uploaded</td><td>page sent to your server</td><td>page sent to your server</td></tr>
+    </tbody>
+  </table>
+  <p class="sheet-note"><sup>†</sup> Content 1 − NED pooled over 20,502 pages, from IBM's model cards. <sup>‡</sup> Depends on the device; WebGPU is 5–20× faster than WASM.</p>
+  <p class="sheet-note">There is no WebGPU build of V2 500M yet — no ONNX export exists, and the architecture is not in transformers.js. The in-browser engine therefore runs Granite Docling 258M, the previous generation. Same DocLang-ish output, much lighter.</p>
+</dialog>
+
+
+<!-- library: saved documents, bookmarks, search -->
+<dialog class="sheet" id="voicePane" aria-labelledby="voicePaneTitle">
+  <div class="sheet-head">
+    <h2 id="voicePaneTitle">Voice</h2>
+    <button class="icon-btn sm sheet-close" id="voicePaneClose" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="studio-body">
+    <div class="voice-grid">
+      <label class="opt-label" for="modelSel">Model</label>
+      <select class="select listen-model" id="modelSel" aria-label="Voice model"></select>
+      <label class="opt-label" for="langSel">Language</label>
+      <select class="select listen-lang" id="langSel" aria-label="Language"></select>
+      <label class="opt-label" for="voiceSel">Voice</label>
+      <select class="select listen-voice" id="voiceSel" aria-label="Voice"></select>
+      <label class="opt-label" for="rateSel">Speed</label>
+      <select class="select listen-rate" id="rateSel" aria-label="Speaking rate" title="Speaking rate. piperlite voices change duration without changing pitch; the nano voices change duration too. Slow voices pause between sentences.">
+        <option value="0.85">0.85×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.15">1.15×</option>
+        <option value="1.3">1.3×</option>
+      </select>
+      <label class="opt-label" for="pitchSel">Character</label>
+      <select class="select listen-pitch" id="pitchSel" aria-label="Voice character" title="Voice character. Deep lowers the pitch and keeps the duration; it is a DSP shift, not a different speaker.">
+        <option value="0.9">deep</option>
+        <option value="1" selected>natural</option>
+        <option value="1.08">bright</option>
+      </select>
+    </div>
+    <p class="sheet-note">Urdu and Arabic script always goes to the Urdu voice; Latin text uses the voice above. Voices measured slower than real time are replaced by heartnano-dsp on Play, because a slow voice runs the page dry and pauses between sentences. <button class="link-btn" id="voiceMore" type="button">Voice studio</button> has the measured sizes, licences and the least robotic voice.</p>
+  </div>
+</dialog>
+
+<dialog class="sheet wide" id="librarySheet" aria-labelledby="libraryTitle">
+  <div class="sheet-head">
+    <h2 id="libraryTitle">Library</h2>
+    <button class="icon-btn sm" id="libraryClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="studio-body">
+    <div class="studio-row">
+      <input class="input search" id="librarySearch" type="search" placeholder="Search names and text…" aria-label="Search saved documents">
+      <select class="select" id="libraryCollection" aria-label="Collection"></select>
+      <button class="chip" id="libraryImport" type="button">Import</button>
+      <input id="libraryImportFile" type="file" accept=".json,.md,.txt,.doclang,text/plain,application/json" hidden>
+      <button class="chip" id="libraryExport" type="button">Export all</button>
+    </div>
+    <p class="opt-note" id="libraryStats">Everything here is stored on this device.</p>
+    <div class="doc-list" id="libraryList"></div>
+    <div class="placeholder" id="libraryEmpty" hidden>
+      <p>No documents yet.</p>
+      <p class="muted">Parse a page and it saves here automatically. You can also import Markdown, text or an Unfold library file.</p>
+    </div>
+    <p class="sheet-note">Documents, bookmarks, notes and reading positions live in IndexedDB on this device. Export writes one JSON file you can keep; import merges it back without touching what is already here.</p>
+  </div>
+</dialog>
+
+<!-- reading assistant -->
+<dialog class="sheet wide" id="assistantSheet" aria-labelledby="assistantTitle">
+  <div class="sheet-head">
+    <h2 id="assistantTitle">Reading assistant</h2>
+    <button class="icon-btn sm" id="assistantClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="studio-body">
+    <p class="opt-note" id="assistantStats">Parse a page first.</p>
+    <div class="chips" id="assistantTabs" role="group" aria-label="Assistant action">
+      <button class="chip on" data-a="summary" type="button">Summary</button>
+      <button class="chip" data-a="points" type="button">Key points</button>
+      <button class="chip" data-a="outline" type="button">Outline</button>
+      <button class="chip" data-a="entities" type="button">Key facts</button>
+      <button class="chip" data-a="definitions" type="button">Definitions</button>
+      <button class="chip" data-a="notes" type="button">Study notes</button>
+      <button class="chip" data-a="classify" type="button">What is this?</button>
+    </div>
+    <div class="studio-row">
+      <input class="input search" id="assistantQuestion" type="text" placeholder="Ask about this document…" aria-label="Ask a question about this document">
+      <button class="chip on" id="assistantAsk" type="button">Ask</button>
+    </div>
+    <div class="assistant-out" id="assistantOut"></div>
+    <p class="sheet-note">Extractive, local and offline: these answers quote sentences from the page. No model writes anything here, so if the document does not say it, the assistant says it cannot find it.</p>
+  </div>
+</dialog>
+
+<!-- reading settings -->
+<dialog class="sheet" id="readSheet" aria-labelledby="readTitle">
+  <div class="sheet-head">
+    <h2 id="readTitle">Reading</h2>
+    <button class="icon-btn sm" id="readClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="studio-body">
+    <div class="field">
+      <span class="opt-label">Text size <em id="readSizeVal">15px</em></span>
+      <input class="range" id="readSize" type="range" min="12" max="26" step="1" value="15">
+    </div>
+    <div class="field">
+      <span class="opt-label">Line height <em id="readLineVal">1.62</em></span>
+      <input class="range" id="readLine" type="range" min="1.3" max="2.4" step="0.02" value="1.62">
+    </div>
+    <div class="field">
+      <span class="opt-label">Letter spacing <em id="readSpaceVal">0px</em></span>
+      <input class="range" id="readSpace" type="range" min="0" max="2" step="0.1" value="0">
+    </div>
+    <div class="field">
+      <span class="opt-label">Column width <em id="readWidthVal">46ch</em></span>
+      <input class="range" id="readWidth" type="range" min="28" max="80" step="2" value="46">
+    </div>
+    <div class="chips">
+      <button class="chip" id="readFocus" type="button">Focus mode</button>
+      <button class="chip" id="readDyslexia" type="button">Dyslexia-friendly spacing</button>
+      <button class="chip" id="readContrast" type="button">High contrast</button>
+      <button class="chip" id="readReset" type="button">Reset</button>
+      <button class="chip on" id="readMixed" type="button" title="Send Urdu and Arabic script sentences to the Urdu voice, Latin sentences to the chosen voice">Mixed-language voices</button>
+    </div>
+    <h3 class="studio-h">Pronunciation dictionary</h3>
+    <p class="opt-note">Whole-word corrections applied before speech. Useful for names, initialisms and Roman Urdu spellings the voice gets wrong.</p>
+    <div class="studio-row">
+      <input class="input" id="pronWord" type="text" placeholder="Word" aria-label="Word to correct">
+      <input class="input" id="pronSay" type="text" placeholder="Say it as…" aria-label="Replacement pronunciation">
+      <button class="chip on" id="pronAdd" type="button">Add</button>
+    </div>
+    <ul class="pron-list" id="pronList"></ul>
+    <p class="sheet-note">Settings are remembered on this device and applied to the document pane immediately.</p>
+  </div>
+</dialog>
+
+<footer class="foot">
+  <nav aria-label="Project">
+    <a href="models.html">Models &amp; specs</a>
+    <a href="bench-tts.html">Voice benchmark</a>
+    <a href="https://github.com/nexoratechsolutions/unfold" target="_blank" rel="noopener">Source</a>
+    <a href="https://github.com/nexoratechsolutions/unfold/blob/main/LICENSES.md" target="_blank" rel="noopener">Licenses</a>
+  </nav>
+  <p>Runs on your device · nothing uploaded · offline after the first download · <a href="https://github.com/nexoratechsolutions/unfold/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a></p>
+</footer>
+
+<div class="toast" id="updateToast" role="status" hidden>
+  <span>A newer Unfold is ready.</span>
+  <button class="chip on" id="updateReload" type="button">Reload</button>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

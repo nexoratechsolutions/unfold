@@ -9,7 +9,7 @@ terms differ and remain under their own licenses; the ones that matter are liste
 | --- | --- | --- |
 | eSpeak NG (`tts/espeak-ur.js`, `tts/espeak-ur.wasm`) | `tts/` | **GPL-3.0** |
 | Nano Urdu TTS runtime (`tts/nano.js`, `tts/nano.wasm`) | `tts/` | **GPL-3.0** (sanoTTS) |
-| Nano Urdu voice (443,402 parameters) | `tts/nano.wasm` | **CC BY-NC 4.0** — non-commercial use only |
+| Nano Urdu voice (443,402 parameters) | `tts/nano.wasm` | **CC BY-NC 4.0** - non-commercial use only |
 | sanoTTS WebAssembly runtime + eSpeak NG G2P (`tts/sanotts/`, 3.8 MB) | `tts/sanotts/` | **GPL-3.0** |
 | sanoTTS voices (28 voices, 15 languages) | fetched at runtime from `ampixa/sanoTTS` on Hugging Face | **GPL-3.0** |
 
@@ -30,7 +30,7 @@ the browser's Cache API (`unfold-tts`) and can be removed at any time from the v
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | via transformers.js | MIT |
 | [pdf.js](https://github.com/mozilla/pdf.js) | 4.x | Apache-2.0 |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) | 6.0.1 | Apache-2.0 |
-| [tesseract-ocr](https://github.com/tesseract-ocr/tesseract) `urd` traineddata | — | Apache-2.0 |
+| [tesseract-ocr](https://github.com/tesseract-ocr/tesseract) `urd` traineddata | - | Apache-2.0 |
 
 ## Models
 

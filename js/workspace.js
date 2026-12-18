@@ -9,7 +9,7 @@
 import {
   listDocuments, getDocument, deleteDocument, renameDocument, duplicateDocument,
   setCollection, collections, addBookmark, removeBookmark, libraryStats,
-  exportBundle, importBundle, importTextFile, setPosition, saveDocument, clearLibrary,
+  exportBundle, importBundle, importTextFile, setPosition, saveDocument,
 } from './library.js';
 import { summarize, keyPoints, outline, entities, definitions, classify, studyNotes, readingStats, sentences } from './assistant.js';
 import { LANG_LABEL, pronunciations, addPronunciation, removePronunciation } from './langid.js';
@@ -67,7 +67,7 @@ export function createLibrary({ openDocument, getDocId, setStatus }) {
           <h3>${esc(d.name)}</h3>
           <p class="doc-meta">
             <span>${esc(when(d.updatedAt))}</span>
-            <span>${esc(d.langLabel || LANG_LABEL[d.lang] || d.lang || '—')}</span>
+            <span>${esc(d.langLabel || LANG_LABEL[d.lang] || d.lang || '–')}</span>
             <span>${d.words?.toLocaleString() || 0} words</span>
             <span>${d.minutes ? '~' + d.minutes + ' min read' : ''}</span>
             <span>${esc(d.engine)}</span>
@@ -103,45 +103,50 @@ export function createLibrary({ openDocument, getDocId, setStatus }) {
     if (e.target === sheet) { sheet.close(); return; }
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
-    const { act, id } = btn.dataset;
-    if (act === 'open') await openDoc(id);
-    else if (act === 'goto') await openDoc(id, Number(btn.dataset.sentence));
-    else if (act === 'bookmark') {
-      const doc = await getDocument(id);
-      const s = doc?.bookmarks?.slice(-1)[0];
-      if (!s) { setStatus('Open the document and use the bookmark button while reading — bookmarks point at a sentence.'); return; }
-      await removeBookmark(id, s.id);
-      await refresh();
-      setStatus('Last bookmark removed.');
-    } else if (act === 'export') {
-      const bundle = await exportBundle([id]);
-      const doc = bundle.documents[0];
-      const blob = new Blob([doc.markdown || doc.text], { type: 'text/markdown;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${doc.name.replace(/[^\w\-]+/g, '-').toLowerCase()}.md`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      setStatus('Document exported as Markdown.');
-    } else if (act === 'duplicate') {
-      await duplicateDocument(id);
-      await refresh();
-      setStatus('Document duplicated.');
-    } else if (act === 'rename') {
-      const doc = await getDocument(id);
-      const name = prompt('Document name', doc?.name || '');
-      if (name) { await renameDocument(id, name); await refresh(); setStatus('Renamed.'); }
-    } else if (act === 'collection') {
-      const doc = await getDocument(id);
-      const c = prompt('Collection (or leave blank for Unsorted)', doc?.collection || '');
-      if (c !== null) { await setCollection(id, c); await refresh(); setStatus('Moved.'); }
-    } else if (act === 'delete') {
-      const doc = await getDocument(id);
-      if (!doc) return;
-      if (!confirm(`Delete “${doc.name}” from this device? This cannot be undone.`)) return;
-      await deleteDocument(id);
-      await refresh();
-      setStatus('Document deleted.');
+    try {
+      const { act, id } = btn.dataset;
+      if (act === 'open') await openDoc(id);
+      else if (act === 'goto') await openDoc(id, Number(btn.dataset.sentence));
+      else if (act === 'bookmark') {
+        const doc = await getDocument(id);
+        const s = doc?.bookmarks?.slice(-1)[0];
+        if (!s) { setStatus('Open the document and use the bookmark button while reading. Bookmarks point at a sentence.'); return; }
+        await removeBookmark(id, s.id);
+        await refresh();
+        setStatus('Last bookmark removed.');
+      } else if (act === 'export') {
+        const bundle = await exportBundle([id]);
+        const doc = bundle.documents[0];
+        if (!doc) { setStatus('That document is no longer in the library.', 'err'); return; }
+        const blob = new Blob([doc.markdown || doc.text], { type: 'text/markdown;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${(doc.name || 'document').replace(/[^\w\-]+/g, '-').toLowerCase()}.md`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        setStatus('Document exported as Markdown.');
+      } else if (act === 'duplicate') {
+        await duplicateDocument(id);
+        await refresh();
+        setStatus('Document duplicated.');
+      } else if (act === 'rename') {
+        const doc = await getDocument(id);
+        const name = prompt('Document name', doc?.name || '');
+        if (name && name.trim()) { await renameDocument(id, name); await refresh(); setStatus('Renamed.'); }
+      } else if (act === 'collection') {
+        const doc = await getDocument(id);
+        const c = prompt('Collection (or leave blank for Unsorted)', doc?.collection || '');
+        if (c !== null) { await setCollection(id, c); await refresh(); setStatus('Moved.'); }
+      } else if (act === 'delete') {
+        const doc = await getDocument(id);
+        if (!doc) return;
+        if (!confirm(`Delete “${doc.name}” from this device? This cannot be undone.`)) return;
+        await deleteDocument(id);
+        await refresh();
+        setStatus('Document deleted.');
+      }
+    } catch (err) {
+      setStatus(err?.message || 'Something went wrong.', 'err');
     }
   });
 
@@ -160,7 +165,7 @@ export function createLibrary({ openDocument, getDocId, setStatus }) {
         setStatus(`Imported ${out.added} new and ${out.updated} existing document${out.added + out.updated === 1 ? '' : 's'}.`);
       } else {
         const doc = await importTextFile(file);
-        setStatus(`“${doc.name}” imported — open it from the library.`);
+        setStatus(`“${doc.name}” imported. Open it from the library.`);
       }
       await refresh();
     } catch (err) {
@@ -170,7 +175,7 @@ export function createLibrary({ openDocument, getDocId, setStatus }) {
 
   $('#libraryExport').addEventListener('click', async () => {
     const bundle = await exportBundle();
-    if (!bundle.documents.length) { setStatus('The library is empty — nothing to export.'); return; }
+    if (!bundle.documents.length) { setStatus('The library is empty. Nothing to export.'); return; }
     const blob = new Blob([JSON.stringify(bundle, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -207,7 +212,7 @@ export function createAssistant({ getParsed, getMeta, setStatus, copy }) {
 
   function renderStats() {
     const blocks = parsedBlocks();
-    if (!blocks.length) { statsEl.textContent = 'Parse a page first — the assistant works on the text Unfold recovered.'; return; }
+    if (!blocks.length) { statsEl.textContent = 'Parse a page first. The assistant works on the text Unfold recovered.'; return; }
     const st = readingStats(blocks);
     const n = (v, one, many = one + 's') => `${v.toLocaleString()} ${v === 1 ? one : many}`;
     statsEl.textContent = `${n(st.words, 'word')} · ${n(st.sentences, 'sentence')} · ${n(st.headings, 'heading')} · ${n(st.tables, 'table')} · ~${st.minutes} min read`;
@@ -228,7 +233,7 @@ export function createAssistant({ getParsed, getMeta, setStatus, copy }) {
     if (kind === 'summary') {
       const s = summarize(blocks, { max: 7 });
       last = { kind, data: s };
-      render(`<h3>Summary</h3><p class="opt-note">Extractive — these are the page's own sentences, chosen by salience and kept in reading order. Not a generated abstract.</p>
+      render(`<h3>Summary</h3><p class="opt-note">Extractive: these are the page's own sentences, chosen by salience and kept in reading order. Not a generated abstract.</p>
         <ol class="assistant-list">${s.sentences.map((x) => `<li>${esc(x.text)}</li>`).join('') || '<li>No sentences found.</li>'}</ol>
         <p class="sheet-note">covers ${pct(s.coverage)}% of the page's words. ${copyBtn('summary', s.text)}</p>`);
     } else if (kind === 'points') {
@@ -239,7 +244,7 @@ export function createAssistant({ getParsed, getMeta, setStatus, copy }) {
     } else if (kind === 'outline') {
       const o = outline(blocks);
       last = { kind, data: o };
-      render(`<h3>Outline</h3>${o.length ? `<ol class="assistant-outline">${o.map((h) => `<li style="margin-left:${Math.min(4, h.level) * 14}px">${esc(h.text)}</li>`).join('')}</ol>` : '<p>This page has no headings — nothing to outline.</p>'}
+      render(`<h3>Outline</h3>${o.length ? `<ol class="assistant-outline">${o.map((h) => `<li style="margin-left:${Math.min(4, h.level) * 14}px">${esc(h.text)}</li>`).join('')}</ol>` : '<p>This page has no headings. Nothing to outline.</p>'}
         <p class="sheet-note">Built from the heading structure the OCR recovered, not from a model.</p>${o.length ? copyBtn('outline', o.map((h) => h.text).join('\n')) : ''}`);
     } else if (kind === 'entities') {
       const e = entities(blocks.map((b) => b.text || '').join('\n'));
@@ -248,7 +253,7 @@ export function createAssistant({ getParsed, getMeta, setStatus, copy }) {
       render(`<h3>Key facts</h3>
         ${group('Dates', e.dates)}${group('Money', e.money)}${group('Names', e.names)}${group('Numbers', e.numbers)}${group('Links', e.urls)}${group('Emails', e.emails)}
         ${(!e.dates.length && !e.names.length && !e.money.length && !e.numbers.length) ? '<p>No dates, names or figures were recognised on this page.</p>' : ''}
-        <p class="sheet-note">Regex and capitalisation heuristics. A name in all lowercase, or a date written in words, will be missed — that is the honest limit of doing this without a model.</p>`);
+        <p class="sheet-note">Regex and capitalisation heuristics. A name in all lowercase, or a date written in words, will be missed. That is the honest limit of doing this without a model.</p>`);
     } else if (kind === 'definitions') {
       const d = definitions(blocks);
       last = { kind, data: d };
@@ -261,7 +266,7 @@ export function createAssistant({ getParsed, getMeta, setStatus, copy }) {
         <table class="compare"><thead><tr><th>Term</th><th>×</th><th>In context</th></tr></thead><tbody>
         ${s.vocab.map((v) => `<tr><td>${esc(v.word)}</td><td>${v.count}</td><td>${esc(v.context)}</td></tr>`).join('') || '<tr><td colspan="3">Not enough repeated terms.</td></tr>'}
         </tbody></table>
-        <h4>Definitions</h4>${s.definitions.length ? `<ul class="assistant-list">${s.definitions.map((x) => `<li><b>${esc(x.term)}</b> — ${esc(x.definition)}</li>`).join('')}</ul>` : '<p class="opt-note">None stated explicitly.</p>'}
+        <h4>Definitions</h4>${s.definitions.length ? `<ul class="assistant-list">${s.definitions.map((x) => `<li><b>${esc(x.term)}</b>: ${esc(x.definition)}</li>`).join('')}</ul>` : '<p class="opt-note">None stated explicitly.</p>'}
         <p class="sheet-note">Terms are ranked by frequency after stop-word removal; context is the first sentence that uses each. ${copyBtn('notes', s.vocab.map((v) => `${v.word}: ${v.context}`).join('\n'))}</p>`);
     } else if (kind === 'classify') {
       const c = classify(blocks);
@@ -394,7 +399,7 @@ export function createReadingSheet({ setStatus, onChange }) {
   $('#readMixed').addEventListener('click', () => save({ mixedRoute: s.mixedRoute === false }));
   $('#readReset').addEventListener('click', () => save({ ...DEFAULTS }));
 
-  $('#pronAdd').addEventListener('click', () => {
+  const addPron = () => {
     const word = $('#pronWord').value.trim();
     const rep = $('#pronSay').value.trim();
     try {
@@ -404,7 +409,11 @@ export function createReadingSheet({ setStatus, onChange }) {
       renderPron();
       setStatus(`“${word}” will be said as “${rep}” from now on.`);
     } catch (err) { setStatus(err.message, 'err'); }
-  });
+  };
+  $('#pronAdd').addEventListener('click', addPron);
+  for (const id of ['#pronWord', '#pronSay']) {
+    $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addPron(); } });
+  }
   $('#pronList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-pron]');
     if (!b) return;
@@ -423,7 +432,7 @@ export function createReadingSheet({ setStatus, onChange }) {
 /* ── bookmarks / notes on the open document ──────────────── */
 
 export async function bookmarkCurrent({ docId, sentence, text, note = '' }) {
-  if (!docId) throw new Error('This page is not in the library yet — it saves automatically after a parse.');
+  if (!docId) throw new Error('This page is not in the library yet. It saves automatically after a parse.');
   return addBookmark(docId, { sentence, text, note });
 }
 

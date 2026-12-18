@@ -2,7 +2,7 @@
  *
  * Kept in localStorage because it is a handful of numbers, not a database, and
  * it has to survive a reload: the whole point is that the second visit knows
- * the first visit's real-time factor. Nothing here is a theoretical figure —
+ * the first visit's real-time factor. Nothing here is a theoretical figure:
  * only `synthesize()`/benchmark results recorded in this browser.
  *
  * A record is per voice key and keeps a running mean plus the last TTFA, so a
@@ -33,7 +33,7 @@ function writeAll(all) {
   try {
     const entries = Object.entries(all).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)).slice(0, MAX_ENTRIES);
     localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(entries)));
-  } catch { /* storage full or blocked — measurements are a nicety */ }
+  } catch { /* storage full or blocked: measurements are a nicety */ }
 }
 
 const id = (model, voice) => `${model}::${voice}`;
@@ -75,7 +75,7 @@ export function perfLabel(model, voice) {
   const speed = p.rtf < 0.5 ? `${(1 / p.rtf).toFixed(0)}× real time`
     : p.rtf < 1 ? 'faster than real time'
     : p.rtf < 2 ? 'near real time' : 'slower than real time';
-  return `${speed} here · ${p.ttfaMs != null ? Math.round(p.ttfaMs) + ' ms' : '—'} to first audio`;
+  return `${speed} here · ${p.ttfaMs != null ? Math.round(p.ttfaMs) + ' ms' : '–'} to first audio`;
 }
 
 export function clearPerf() {

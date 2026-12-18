@@ -1,6 +1,6 @@
 /* Where voice weights live on this device.
  *
- * One Cache API bucket (`unfold-tts`) holds only model weights — the app shell
+ * One Cache API bucket (`unfold-tts`) holds only model weights; the app shell
  * is the service worker's business, and transformers.js keeps its own cache.
  * Keys are absolute voice URLs, so the same voice fetched from the Hub, from
  * the mirror, or from a custom URL is a different entry and the manager can
@@ -21,10 +21,10 @@ export const CACHE = 'unfold-tts';
 
 const open = () => caches.open(CACHE);
 
-/* url -> {promise, subscribers} — one network fetch per file, however many
+/* url -> {promise, subscribers}: one network fetch per file, however many
    callers ask for it. */
 const inflight = new Map();
-/* url -> {bytes, total} — the received prefix of an interrupted download,
+/* url -> {bytes, total}: the received prefix of an interrupted download,
    kept for this session only. A reload starts clean rather than pretending a
    half file is resumable across sessions. */
 const partials = new Map();
@@ -182,7 +182,7 @@ async function download(url, { onProgress, signal } = {}) {
  * Returns {bytes, fromCache, total}.
  */
 export async function fetchCached(url, { onProgress, signal, expectedBytes, expectedSha256 } = {}) {
-  // A cached whole file wins — unless it fails its own declared hash, in
+  // A cached whole file wins, unless it fails its own declared hash, in
   // which case it is deleted and fetched again.
   const cached = await readCached(url).catch(() => null);
   if (cached) {
@@ -225,7 +225,7 @@ export async function fetchCached(url, { onProgress, signal, expectedBytes, expe
       const hash = await digestHex(bytes);
       if (hash && hash !== expectedSha256) {
         try { await (await open()).delete(url); } catch {}
-        throw new Error(`${url} failed its sha256 check — the download is corrupt`);
+        throw new Error(`${url} failed its sha256 check: the download is corrupt`);
       }
     }
     return { bytes, fromCache, total };

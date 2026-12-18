@@ -5,7 +5,7 @@
  * in `transformers-cache` when `env.useBrowserCache` is true, but Hugging Face
  * answers with a redirect to a CDN host, and whether a redirected response can
  * be stored under the original URL is exactly the kind of thing that differs by
- * browser and by response headers — the reported symptom was the 54 MB OCR
+ * browser and by response headers; the reported symptom was the 54 MB OCR
  * model downloading again on every run, which is what a cache miss looks like.
  *
  * So we own it: one Cache API bucket (`unfold-models`), keyed by the URL the
@@ -17,7 +17,7 @@
  */
 
 const MODEL_HOSTS = /(^|\.)(huggingface\.co|hf\.co|cdn-lfs\.huggingface\.co|cdn-lfs\.hf\.co|jsdelivr\.net)$/;
-const MODEL_FILES = /\.(onnx|bin|wasm|npz|safetensors|spm|model|txt|json)$/i;
+const MODEL_FILES = /\.(onnx|onnx_data|bin|wasm|npz|safetensors|spm|model|pb|tflite|data|txt|json)$/i;
 
 export const MODEL_CACHE = 'unfold-models';
 
@@ -82,6 +82,8 @@ export function installModelCache(cacheName = MODEL_CACHE) {
           try {
             const copy = res.clone();
             const headers = new Headers(copy.headers);
+            const size = Number(headers.get('content-length')) || 0;
+            if (size > 0) headers.set('x-unfold-bytes', String(size));
             headers.delete('content-length');
             headers.delete('content-encoding');
             await cache.put(url, new Response(copy.body, { status: 200, statusText: 'OK', headers }));
@@ -107,9 +109,10 @@ export async function modelCacheInfo(cacheName = MODEL_CACHE) {
     files = keys.length;
     for (const req of keys) {
       const res = await cache.match(req, { ignoreSearch: true });
-      const len = Number(res?.headers.get('content-length')) || 0;
+      if (!res) continue;
+      const len = Number(res.headers.get('x-unfold-bytes')) || Number(res.headers.get('content-length')) || 0;
       if (len) bytes += len;
-      else if (res) bytes += (await res.clone().arrayBuffer()).byteLength;
+      else bytes += (await res.clone().arrayBuffer()).byteLength;
     }
   } catch { /* private mode */ }
   return { files, bytes };

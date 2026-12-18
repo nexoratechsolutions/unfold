@@ -3,7 +3,7 @@
  * sanoTTS hands raw text to eSpeak NG. That is fine for plain prose and bad for
  * everything a real document contains: "$1,234.50", "7:05pm", "2026-11-25",
  * "e.g.", "example.com", "3km", "#12", "&". Read literally, those are what make
- * a good voice sound broken on someone's own text — the model is speaking the
+ * a good voice sound broken on someone's own text: the model is speaking the
  * symbols, not the sentence.
  *
  * Rules here are deliberately conservative: expand what is unambiguous, leave
@@ -42,7 +42,7 @@ function decimalWords(s) {
   const w = wordsForNumber(whole);
   if (frac === undefined) return w;
   // Long fractions are codes, not quantities: read the digits.
-  return w + ' point ' + (frac.length > 4 ? frac.split('').map((d) => ONES[+d] || d).join(' ') : frac.split('').map((d) => ONES[+d] || d).join(' '));
+  return w + ' point ' + frac.split('').map((d) => ONES[+d] || d).join(' ');
 }
 
 /** Ordinals for dates and "1st/2nd/3rd/4th". */
@@ -135,9 +135,7 @@ function expandNumbers(text) {
   // 1,234 → "1234" so eSpeak does not read the comma; 48.2 → "forty-eight point two"
   return text.replace(/\b(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\b/g, (m) => {
     if (m.includes(',')) return m.replace(/,/g, '');
-    if (m.length > 6 && !m.includes('.')) return m;   // IDs, phone numbers: digits are fine
-    if (m.includes('.')) return decimalWords(m.replace(/,/g, ''));
-    if (m.length > 4) return m;                        // 2026, 31200: read as a number by eSpeak
+    if (m.includes('.')) return decimalWords(m);
     return m;
   });
 }
@@ -147,7 +145,7 @@ export function normalizeEnglish(input) {
   let s = String(input || '');
   if (!s.trim()) return '';
   s = s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
-  s = s.replace(/\u2026/g, ', ').replace(/\u2013|\u2014/g, ' — ');
+  s = s.replace(/\u2026/g, ', ').replace(/\u2013|\u2014/g, ' \u2014 ');
   // Markup and noise the OCR may have carried over.
   s = s.replace(/[`*_#>|]+/g, ' ').replace(/\s+/g, ' ');
   s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');

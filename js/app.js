@@ -132,7 +132,7 @@ function renderPages() {
     });
     el.pages.appendChild(li);
   });
-  el.pageLabel.textContent = S.pages.length ? `${S.cur + 1} / ${S.pages.length}` : '—';
+  el.pageLabel.textContent = S.pages.length ? `${S.cur + 1} / ${S.pages.length}` : '–';
 }
 
 function selectPage(i) {
@@ -145,7 +145,7 @@ function selectPage(i) {
   el.overlay.innerHTML = '';
   hlIndex = null;
   renderPages();
-  el.run.disabled = S.busy ? true : false;
+  el.run.disabled = S.busy;
   if (!S.result) setStatus(`Ready · ${p.w}×${p.h}`);
   applyZoom();
 }
@@ -158,23 +158,34 @@ function removePage(i) {
     el.pageBox.hidden = true;
     el.empty.hidden = false;
     el.overlay.innerHTML = '';
+    el.img.removeAttribute('src');
     hlIndex = null;
     el.run.disabled = true;
     setStatus('Pick a page to start.');
+    renderPages();
   } else selectPage(Math.min(i, S.pages.length - 1));
-  renderPages();
 }
 
 async function addImage(blob, name, sample) {
   const url = URL.createObjectURL(blob);
-  const dim = await new Promise((res, rej) => {
-    const im = new Image();
-    im.onload = () => res([im.naturalWidth, im.naturalHeight]);
-    im.onerror = rej;
-    im.src = url;
-  });
-  S.pages.push({ id: 'p' + Date.now() + Math.random().toString(16).slice(2, 6), name, url, blob, w: dim[0], h: dim[1], sample, owned: true });
+  try {
+    const dim = await new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res([im.naturalWidth, im.naturalHeight]);
+      im.onerror = () => rej(new Error('That image could not be read.'));
+      im.src = url;
+    });
+    if (!dim[0] || !dim[1]) throw new Error('That image has no readable size.');
+    S.pages.push({ id: 'p' + Date.now() + Math.random().toString(16).slice(2, 6), name, url, blob, w: dim[0], h: dim[1], sample, owned: true });
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
 }
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i;
+const isPdfFile = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+const isImageFile = (f) => (f.type || '').startsWith('image/') || IMAGE_EXT.test(f.name || '');
 
 async function addPdf(file) {
   setStatus('Opening PDF…');
@@ -182,59 +193,95 @@ async function addPdf(file) {
   pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs';
   const buf = await file.arrayBuffer();
   const doc = await pdfjs.getDocument({ data: buf }).promise;
-  const total = Math.min(doc.numPages, 12);
-  for (let n = 1; n <= total; n++) {
-    const page = await doc.getPage(n);
-    const vp1 = page.getViewport({ scale: 1 });
-    const scale = Math.min(2.2, 1500 / Math.max(vp1.width, vp1.height));
-    const vp = page.getViewport({ scale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(vp.width);
-    canvas.height = Math.round(vp.height);
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
-    await addImage(blob, `${file.name.replace(/\.pdf$/i, '')} · p${n}`, null);
-    setStatus(`Opening PDF… page ${n}/${total}`);
+  try {
+    const total = Math.min(doc.numPages, 12);
+    for (let n = 1; n <= total; n++) {
+      const page = await doc.getPage(n);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(2.2, 1500 / Math.max(vp1.width, vp1.height));
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+      if (!blob) throw new Error(`Could not render page ${n} of that PDF.`);
+      await addImage(blob, `${file.name.replace(/\.pdf$/i, '')} · p${n}`, null);
+      setStatus(`Opening PDF… page ${n}/${total}`);
+    }
+    if (doc.numPages > total) setStatus(`Added the first ${total} pages of ${doc.numPages}.`);
+  } finally {
+    try { await doc.destroy?.(); } catch {}
   }
-  if (doc.numPages > total) setStatus(`Added the first ${total} pages of ${doc.numPages}.`);
 }
 
 async function ingest(files) {
-  const list = [...files].filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
-  if (!list.length) { setStatus('That file type is not supported — use PNG, JPG or PDF.', 'err'); return; }
+  const list = [...files].filter((f) => isPdfFile(f) || isImageFile(f));
+  if (!list.length) { setStatus('That file type is not supported. Use PNG, JPG or PDF.', 'err'); return; }
+  let failed = 0;
   for (const f of list) {
-    if (f.type === 'application/pdf') await addPdf(f);
-    else await addImage(f, f.name, null);
+    try {
+      if (isPdfFile(f)) await addPdf(f);
+      else await addImage(f, f.name || 'page', null);
+    } catch (err) {
+      failed++;
+      setStatus(err.message || `Could not open ${f.name || 'that file'}.`, 'err');
+    }
   }
-  renderPages();
-  selectPage(S.pages.length - 1);
-  setStatus(`${S.pages.length} page${S.pages.length > 1 ? 's' : ''} ready.`);
+  if (S.pages.length) {
+    renderPages();
+    selectPage(S.pages.length - 1);
+  }
+  if (!failed) setStatus(`${S.pages.length} page${S.pages.length > 1 ? 's' : ''} ready.`);
   mobileTab('input');
 }
 
-el.drop.addEventListener('click', () => el.file.click());
+const failStatus = (err) => setStatus(err?.message || 'Could not open that file.', 'err');
+el.drop.addEventListener('click', (e) => {
+  if (e.target === el.file) return;
+  e.preventDefault();
+  el.file.click();
+});
+el.drop.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.file.click(); }
+});
 if (!localStorage.getItem('unfold.onboard.v1')) el.firstRun.hidden = false;
 el.firstRunClose.addEventListener('click', () => { el.firstRun.hidden = true; localStorage.setItem('unfold.onboard.v1', '1'); });
 el.scanBtn.addEventListener('click', () => el.cameraInput.click());
-el.cameraInput.addEventListener('change', () => { if (el.cameraInput.files?.length) ingest(el.cameraInput.files); el.cameraInput.value = ''; });
-el.file.addEventListener('change', () => { ingest(el.file.files); el.file.value = ''; });
+el.cameraInput.addEventListener('change', () => {
+  if (el.cameraInput.files?.length) ingest([...el.cameraInput.files]).catch(failStatus);
+  el.cameraInput.value = '';
+});
+el.file.addEventListener('change', () => {
+  if (el.file.files?.length) ingest([...el.file.files]).catch(failStatus);
+  el.file.value = '';
+});
 ['dragenter', 'dragover'].forEach((ev) => el.drop.addEventListener(ev, (e) => { e.preventDefault(); el.drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => el.drop.addEventListener(ev, (e) => { e.preventDefault(); el.drop.classList.remove('over'); }));
-el.drop.addEventListener('drop', (e) => ingest(e.dataTransfer.files));
+el.drop.addEventListener('drop', (e) => ingest([...(e.dataTransfer?.files || [])]).catch(failStatus));
 document.addEventListener('paste', (e) => {
   const items = [...(e.clipboardData?.items || [])].filter((i) => i.kind === 'file');
-  if (items.length) { e.preventDefault(); ingest(items.map((i) => i.getAsFile()).filter(Boolean)); }
+  if (items.length) {
+    e.preventDefault();
+    ingest(items.map((i) => i.getAsFile()).filter(Boolean)).catch(failStatus);
+  }
 });
 
 /* ── samples ─────────────────────────────────────────────── */
 
 const samples = new SampleEngine();
 
+async function fetchBlob(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Could not load ${url} (HTTP ${r.status}).`);
+  return r.blob();
+}
+
 async function loadSample(id) {
   const list = await samples.list();
   const s = list.find((x) => x.id === id);
   if (!s) return;
-  const blob = await fetch(s.image).then((r) => r.blob());
+  const blob = await fetchBlob(s.image);
   await addImage(blob, s.title, s.id);
   renderPages();
   selectPage(S.pages.length - 1);
@@ -246,25 +293,29 @@ async function loadSample(id) {
 $('#samples').addEventListener('click', async (e) => {
   const card = e.target.closest('.sample-card');
   if (!card) return;
-  if (card.dataset.sample) await loadSample(card.dataset.sample);
-  else if (card.dataset.page === 'paper') {
-    const blob = await fetch('samples/page1.png').then((r) => r.blob());
-    await addImage(blob, 'Research paper', null);
-    renderPages();
-    selectPage(S.pages.length - 1);
-    setEngine('liteparse');
-    setStatus('Real page loaded. Run it, or try the example first.');
-    mobileTab('input');
-  } else if (card.dataset.page === 'urdu') {
-    const blob = await fetch('samples/urdu.png').then((r) => r.blob());
-    await addImage(blob, 'Urdu page', null);
-    renderPages();
-    selectPage(S.pages.length - 1);
-    setEngine('liteparse');
-    el.scriptSelect.value = 'urdu';
-    updateRunLabel();
-    setStatus('Urdu page loaded · Nastaliq is the hard case for small OCR models.');
-    mobileTab('input');
+  try {
+    if (card.dataset.sample) await loadSample(card.dataset.sample);
+    else if (card.dataset.page === 'paper') {
+      const blob = await fetchBlob('samples/page1.png');
+      await addImage(blob, 'Research paper', null);
+      renderPages();
+      selectPage(S.pages.length - 1);
+      setEngine('liteparse');
+      setStatus('Real page loaded. Run it, or try the example first.');
+      mobileTab('input');
+    } else if (card.dataset.page === 'urdu') {
+      const blob = await fetchBlob('samples/urdu.png');
+      await addImage(blob, 'Urdu page', null);
+      renderPages();
+      selectPage(S.pages.length - 1);
+      setEngine('liteparse');
+      el.scriptSelect.value = 'urdu';
+      updateRunLabel();
+      setStatus('Urdu page loaded · Nastaliq is the hard case for small OCR models.');
+      mobileTab('input');
+    }
+  } catch (err) {
+    setStatus(err.message || 'Could not load that example.', 'err');
   }
 });
 
@@ -272,6 +323,11 @@ $('#samples').addEventListener('click', async (e) => {
 
 function setEngine(name) {
   S.engine = name;
+  if (activeEngine) {
+    const keep = (name === 'liteparse' && (activeEngineKey === 'liteparse' || activeEngineKey === 'urdu-ocr'))
+      || (name === 'browser' && activeEngineKey.startsWith('browser|'));
+    if (!keep) disposeEngine();
+  }
   $$('.engine').forEach((l) => { $('input', l).checked = l.dataset.engine === name; });
   el.scriptOpts.hidden = name !== 'liteparse';
   el.browserOpts.hidden = name !== 'browser';
@@ -284,15 +340,34 @@ function setEngine(name) {
   el.promptNote.textContent = v2
     ? 'Task prompts go straight into the DocLang request.'
     : name === 'browser' ? 'The 258M browser model always converts the full page.'
-    : name === 'liteparse' ? 'OCRia Nano reads the page directly — no prompt.'
+    : name === 'liteparse' ? 'OCRia Nano reads the page directly. No prompt needed.'
     : 'Example output, fixed prompt.';
   updateRunLabel();
 }
 
 el.engines.addEventListener('change', (e) => { if (e.target.name === 'engine') setEngine(e.target.value); });
 
+el.tasks.addEventListener('click', (e) => {
+  const chip = e.target.closest('button[data-task]');
+  if (!chip || chip.disabled) return;
+  const task = chip.dataset.task || '';
+  const whole = $('button[data-task=""]', el.tasks);
+  if (!task) {
+    S.tasks.clear();
+    whole?.classList.add('on');
+  } else {
+    if (S.tasks.has(task)) S.tasks.delete(task);
+    else S.tasks.add(task);
+    chip.classList.toggle('on', S.tasks.has(task));
+    whole?.classList.toggle('on', S.tasks.size === 0);
+  }
+});
+
 el.quant.addEventListener('change', () => { S.quant = el.quant.value; updateRunLabel(); });
-el.scriptSelect.addEventListener('change', updateRunLabel);
+el.scriptSelect.addEventListener('change', () => {
+  if (activeEngineKey === 'liteparse' || activeEngineKey === 'urdu-ocr') disposeEngine();
+  updateRunLabel();
+});
 
 function updateRunLabel() {
   if (S.busy) return;
@@ -333,7 +408,7 @@ async function refreshCache() {
   const info = await cacheInfo();
   S.cached = info.cached;
   if (info.cached) {
-    el.storageLabel.textContent = `Model saved · ${mb(info.bytes) || '—'} MB`;
+    el.storageLabel.textContent = `Model saved · ${mb(info.bytes) || '0'} MB`;
     el.storageDot.className = 'dot ok';
     el.storagePill.title = `Weights cached on this device (${info.files} files). Click to manage.`;
   } else {
@@ -349,6 +424,7 @@ el.storagePill.addEventListener('click', async () => {
     ? `Model weights are cached on this device (${mb(info.bytes) || '?'} MB, ${info.files} files).\n\nClear them? The next run will download again.`
     : 'No model weights on this device yet. The first run downloads them once.';
   if (info.cached && confirm(msg)) {
+    disposeEngine();
     await clearCache();
     await refreshCache();
     setStatus('Model cache cleared.');
@@ -357,18 +433,34 @@ el.storagePill.addEventListener('click', async () => {
 
 /* ── run ─────────────────────────────────────────────────── */
 
+/* One worker per engine configuration is kept alive between runs. Building a
+   new engine per run loaded the 54 MB OCR stack (or 385 MB model) again and
+   left the old worker and its memory behind. */
+let activeEngine = null;
+let activeEngineKey = '';
+
+function disposeEngine() {
+  try { activeEngine?.dispose?.(); } catch {}
+  activeEngine = null;
+  activeEngineKey = '';
+  S.liteReady = false;
+}
+
 function makeEngine() {
-  if (S.engine === 'liteparse') {
-    if (el.scriptSelect.value === 'urdu') return new UrduOcrEngine({ lang: 'urd' });
-    return new LiteparseEngine({ onProgress: onLiteProgress });
-  }
-  if (S.engine === 'browser') {
-    const engine = new BrowserEngine({
-      quant: S.quant === 'auto' ? (S.device.webgpu ? 'q4f16' : 'q4') : S.quant,
-      device: S.device.webgpu ? 'webgpu' : 'wasm',
-      onProgress: onModelProgress,
-    });
-    return engine;
+  if (S.engine === 'liteparse' || S.engine === 'browser') {
+    const urdu = S.engine === 'liteparse' && el.scriptSelect.value === 'urdu';
+    const quant = S.quant === 'auto' ? (S.device.webgpu ? 'q4f16' : 'q4') : S.quant;
+    const device = S.device.webgpu ? 'webgpu' : 'wasm';
+    const key = S.engine === 'browser' ? `browser|${quant}|${device}` : urdu ? 'urdu-ocr' : 'liteparse';
+    if (activeEngine && activeEngineKey === key) return activeEngine;
+    disposeEngine();
+    activeEngine = S.engine === 'browser'
+      ? new BrowserEngine({ quant, device, onProgress: onModelProgress })
+      : urdu
+        ? new UrduOcrEngine({ lang: 'urd' })
+        : new LiteparseEngine({ onProgress: onLiteProgress });
+    activeEngineKey = key;
+    return activeEngine;
   }
   if (S.engine === 'endpoint') {
     return new EndpointEngine({
@@ -441,7 +533,8 @@ async function run() {
   reader.stop();
   el.listenBar.hidden = true;
 
-  const cold = (S.engine === 'browser' && !S.cached) || (S.engine === 'liteparse' && !S.liteReady);
+  const cold = (S.engine === 'browser' && !S.cached)
+    || (S.engine === 'liteparse' && el.scriptSelect.value !== 'urdu' && !S.liteReady);
   setBusy(true, cold ? 'Downloading…' : 'Parsing…');
   setProgress(cold ? 0.02 : 0.25);
   setStatus(cold ? 'First run: fetching the model once.' : 'Parsing…');
@@ -589,7 +682,7 @@ async function setupReader(parsed) {
     const sel = studio.selection;
     const v = reader.voices(sel.model).find((x) => x.id === sel.voice);
     if (v?.lang === 'ur' && script !== 'arabic') {
-      el.listenMeta.textContent = 'This page is Latin script but the saved voice is Urdu — pick another in Voices.';
+      el.listenMeta.textContent = 'This page is Latin script but the saved voice is Urdu. Pick another in Voices.';
     } else if (v?.lang && v.lang !== 'ur' && script === 'arabic') {
       el.listenMeta.textContent = `Urdu text, but the saved voice is ${v.langLabel || v.lang}. Pick an Urdu voice in Voices.`;
     }
@@ -651,7 +744,7 @@ async function startReading(text, { from = 0 } = {}) {
   if (S.busy) {
     // A 258M OCR pass and a voice stack at the same time is how a phone runs
     // out of memory. One heavy job at a time; the reader is told why.
-    setStatus('Parsing is running — wait for it to finish, then read aloud.');
+    setStatus('Parsing is running. Wait for it to finish, then read aloud.');
     return;
   }
   try {
@@ -673,7 +766,7 @@ async function startReading(text, { from = 0 } = {}) {
         return model === 'urdu-nano' ? null : { model: 'urdu-nano', voice: 'urdu-nano' };
       }
       // English on an Urdu page goes back to the voice the user actually
-      // picked, not to the smallest model — routing to heartnano was feeding
+      // picked, not to the smallest model: routing to heartnano was feeding
       // Latin sentences to the most robotic voice on every bilingual page.
       if (model === 'urdu-nano') return { model: 'sanotts', voice: S.lastSano || 'heart' };
       return null;
@@ -714,7 +807,7 @@ el.rateSel.addEventListener('change', async () => {
     // The rate is baked into each synthesized chunk, so a running page has to
     // be re-synthesized from here for the change to be audible now.
     run.opts.rate = rate;
-    setStatus(`Speaking rate ${rate}× — continuing from sentence ${run.index + 1}.`);
+    setStatus(`Speaking rate ${rate}×. Continuing from sentence ${run.index + 1}.`);
     await reader.restartAt(run, run.index);
     return;
   }
@@ -727,7 +820,7 @@ el.pitchSel?.addEventListener('change', async () => {
   const run = reader.run;
   if (reader.playing && run) {
     run.opts.pitch = pitch;
-    setStatus(`Voice character ${label} — continuing from sentence ${run.index + 1}.`);
+    setStatus(`Voice character ${label}. Continuing from sentence ${run.index + 1}.`);
     await reader.restartAt(run, run.index);
     return;
   }
@@ -768,6 +861,7 @@ studio = createStudio({
     // Remember the English voice the user chose: mixed pages route their Latin
     // sentences back to it instead of to a hard-coded smallest model.
     if (sel?.model === 'sanotts' && sel.voice) S.lastSano = sel.voice;
+    voiceLabel();
     if (reader.playing) reader.stop();
   },
 });
@@ -859,23 +953,27 @@ assistant = createAssistant({
   getParsed: () => S.parsed,
   getMeta: () => S.result?.meta,
   setStatus,
-  copy: async (t) => { await navigator.clipboard.writeText(t); setStatus('Copied.'); },
+  copy: async (t) => {
+    try { await navigator.clipboard.writeText(t); setStatus('Copied.'); }
+    catch { setStatus('Clipboard blocked by the browser.', 'err'); }
+  },
 });
 reading = createReadingSheet({ setStatus });
 applyReadSettings(S.reading);
 
+let lastVoiceLabel = '';
 function voiceLabel() {
   const sel = studio?.selection || {};
   const m = modelById(sel.model);
   const v = reader.voices(sel.model).find((x) => x.id === sel.voice);
   const quality = v?.quality ? ` · ${v.quality.split(' · ')[0]}` : '';
-  el.voiceName.textContent = (v?.name || m?.name || 'Voice') + quality;
+  const label = (v?.name || m?.name || 'Voice') + quality;
+  if (label !== lastVoiceLabel) { lastVoiceLabel = label; el.voiceName.textContent = label; }
 }
 el.voiceBtn.addEventListener('click', () => { voiceLabel(); el.voicePane.showModal(); });
 el.voicePaneClose.addEventListener('click', () => el.voicePane.close());
 el.voiceMore.addEventListener('click', () => { el.voicePane.close(); studio?.open('voices'); });
 el.voicePane.addEventListener('click', (e) => { if (e.target === el.voicePane) el.voicePane.close(); });
-setInterval(voiceLabel, 1500);
 setTimeout(voiceLabel, 400);
 el.libraryBtn.addEventListener('click', () => library.open());
 el.assistantBtn.addEventListener('click', () => assistant.open('summary'));
@@ -895,6 +993,9 @@ el.markBtn.addEventListener('click', async () => {
 const params = new URLSearchParams(location.search);
 if (params.get('doc')) openDocById(params.get('doc')).catch((e) => setStatus(e.message, 'err'));
 if (params.get('text')) sharedTextDocument(params.get('text'), params.get('title') || 'Shared text').catch((e) => setStatus(e.message, 'err'));
+const action = params.get('action');
+if (action === 'voices') studio?.open('voices').catch(() => {});
+if (action === 'upload') setTimeout(() => el.file.click(), 0);
 if ('launchQueue' in window) {
   window.launchQueue.setConsumer(async ({ files }) => {
     if (!files?.length) return;
@@ -917,6 +1018,7 @@ window.unfold = {
 studio.load().then(() => {
   studio.populateSelects();
   if (studio.selection?.model === 'sanotts' && studio.selection.voice) S.lastSano = studio.selection.voice;
+  voiceLabel();
 }).catch((err) => {
   console.warn('voice studio:', err);
 });
@@ -935,7 +1037,7 @@ function applyResult(text, meta, { skipSave = false } = {}) {
   S.parsed = parsed;
 
   if (!ok) {
-    el.panes.preview.innerHTML = '<div class="placeholder"><p>This does not look like DocLang.</p><p class="muted">The model replied with something else — check the DocLang tab.</p></div>';
+    el.panes.preview.innerHTML = '<div class="placeholder"><p>This does not look like DocLang.</p><p class="muted">The model replied with something else. Check the DocLang tab.</p></div>';
   } else {
     el.panes.preview.innerHTML = toHtml(parsed.blocks);
     const lang = detectLanguage(text);
@@ -951,7 +1053,7 @@ function applyResult(text, meta, { skipSave = false } = {}) {
     `<span class="stat"><b>${st.elements}</b> elements</span>`,
     `<span class="stat"><b>${st.tables}</b> table${st.tables === 1 ? '' : 's'}</span>`,
     `<span class="stat"><b>${st.formulas}</b> formula${st.formulas === 1 ? '' : 's'}</span>`,
-    `<span class="stat"><b>${meta.ms ? Math.round(meta.ms) : '—'}</b> ms / page</span>`,
+    `<span class="stat"><b>${meta.ms ? Math.round(meta.ms) : '–'}</b> ms / page</span>`,
   ].join('');
 
   renderOverlay(parsed.blocks);
@@ -960,6 +1062,9 @@ function applyResult(text, meta, { skipSave = false } = {}) {
   mobileTab('output');
   assistant?.refresh?.();
   if (!skipSave) {
+    // A new parse is a new document. Keeping the previous id would overwrite
+    // the last saved document in the library with this page's text.
+    S.docId = null;
     S.docName = meta.page || S.docName || 'Untitled page';
     S.resumeAt = null;
     S.lastSentence = 0;
@@ -1126,29 +1231,38 @@ el.download.addEventListener('click', () => {
 
 $$('#viewSeg button').forEach((b) => b.addEventListener('click', () => {
   S.view = b.dataset.view;
-  $$('#viewSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  $$('#viewSeg button').forEach((x) => {
+    x.classList.toggle('on', x === b);
+    x.setAttribute('aria-selected', x === b ? 'true' : 'false');
+  });
   el.stage.classList.toggle('plain', S.view === 'plain');
 }));
 
 function applyZoom() {
+  zoomFrame = 0;
   const base = Math.min(el.wrap.clientWidth - 44, 760);
   el.pageBox.style.width = Math.max(240, Math.round(base * S.zoom)) + 'px';
   el.zoomVal.textContent = Math.round(S.zoom * 100) + '%';
 }
+let zoomFrame = 0;
+const queueZoom = () => { if (!zoomFrame) zoomFrame = requestAnimationFrame(applyZoom); };
 $('#zoomIn').addEventListener('click', () => { S.zoom = Math.min(2.5, S.zoom + 0.15); applyZoom(); });
 $('#zoomOut').addEventListener('click', () => { S.zoom = Math.max(0.4, S.zoom - 0.15); applyZoom(); });
 el.zoomVal.addEventListener('click', () => { S.zoom = 1; applyZoom(); });
-addEventListener('resize', applyZoom);
+addEventListener('resize', queueZoom);
 
 /* ── dialog ──────────────────────────────────────────────── */
 
 el.engineHelp.addEventListener('click', () => el.sheet.showModal());
 el.sheetClose.addEventListener('click', () => el.sheet.close());
-el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) el.sheet.close(); });
+for (const dlg of $$('dialog.sheet')) {
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+}
 
 /* ── mobile nav ──────────────────────────────────────────── */
 
-const isMobile = () => matchMedia('(max-width: 980px)').matches;
+const mobileQuery = matchMedia('(max-width: 980px)');
+const isMobile = () => mobileQuery.matches;
 
 const nav = document.createElement('nav');
 nav.className = 'mobile-nav';
@@ -1166,7 +1280,7 @@ nav.addEventListener('click', (e) => {
 });
 
 /* Thumbnails are 27 KB of JPEG, not 784 KB of PNG, and they are attached
-   after the page is usable — the empty screen paints without waiting on them. */
+   after the page is usable; the empty screen paints without waiting on them. */
 const thumbs = [
   ['#thumbReport', 'samples/thumbs/report.jpg'],
   ['#thumbPaper', 'samples/thumbs/page1.jpg'],
@@ -1199,7 +1313,7 @@ addEventListener('beforeinstallprompt', (e) => {
 addEventListener('appinstalled', () => {
   installPrompt = null;
   el.installBtn.hidden = true;
-  setStatus('Unfold is installed — it opens offline from your home screen.');
+  setStatus('Unfold is installed. It opens offline from your home screen.');
 });
 el.installBtn.addEventListener('click', async () => {
   if (!installPrompt) { setStatus('Install from your browser menu: “Add to Home screen”.'); return; }
@@ -1210,7 +1324,7 @@ el.installBtn.addEventListener('click', async () => {
   if (outcome === 'dismissed') setStatus('Installation dismissed. The app still works in a tab.');
 });
 
-addEventListener('offline', () => setStatus('Offline — cached models and voices still work.'));
+addEventListener('offline', () => setStatus('Offline. Cached models and voices still work.'));
 addEventListener('online', () => setStatus('Back online.'));
 
 const offerUpdate = (registration) => {

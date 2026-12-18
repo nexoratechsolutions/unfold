@@ -116,13 +116,13 @@ export async function validateVoicePack({ metaText, files, name, sourceUrl = '' 
 
   const runtime = meta.runtime || 'piperlite';
   if (!RUNTIMES.has(runtime)) {
-    errors.push(`runtime "${runtime}" is not one of ${[...RUNTIMES].join(', ')} — this app ships those two runtimes only`);
+    errors.push(`runtime "${runtime}" is not one of ${[...RUNTIMES].join(', ')}: this app ships those two runtimes only`);
   }
   const precision = meta.weights || 'f32';
   if (!PRECISIONS.has(precision)) errors.push(`weights "${precision}" is not f32, f16 or int8`);
 
   if (runtime === 'snt_nano') {
-    if (!meta.module) errors.push('nano packs must name a compiled "module" (snt_nano_<lineage>.js) — shapes are baked into it');
+    if (!meta.module) errors.push('nano packs must name a compiled "module" (snt_nano_<lineage>.js): shapes are baked into it');
     if (!meta.export_name) errors.push('nano packs must name the module\'s "export_name"');
     if (!meta.lineage) warnings.push('no "lineage": the module has to match the weights it was compiled for');
   } else {
@@ -184,7 +184,7 @@ export async function validateVoicePack({ metaText, files, name, sourceUrl = '' 
     source: sourceUrl,
   };
 
-  if (!front?.length && !dec?.length) warnings.push('neither weight blob was readable — nothing to run yet');
+  if (!front?.length && !dec?.length) warnings.push('neither weight blob was readable: nothing to run yet');
 
   return {
     ok: errors.length === 0,
@@ -234,6 +234,7 @@ function* fields(b, o, end) {
     } else if (wire === 2) {
       const len = readVarint(b, o);
       const start = o.i;
+      if (len < 0 || o.i + len > b.length) throw new Error('truncated protobuf');
       o.i += len;
       yield { no, wire, start, end: o.i };
     } else {
@@ -318,7 +319,7 @@ export function inspectOnnx(buffer) {
       out.opset.push({ domain: domain || 'ai.onnx', version });
     }
   }
-  if (!graph) throw new Error('no graph in this file — it is not an ONNX model');
+  if (!graph) throw new Error('no graph in this file: it is not an ONNX model');
 
   const go = { i: graph.start };
   for (const g of fields(b, go, graph.end)) {

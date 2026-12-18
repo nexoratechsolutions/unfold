@@ -1,8 +1,8 @@
 /* The reading assistant: extractive, local, deterministic.
  *
  * There is no language model here, and the UI says so. What this does is
- * careful text analysis — sentence scoring, document structure, entity and
- * definition extraction, and retrieval — which is genuinely useful on a page
+ * careful text analysis: sentence scoring, document structure, entity and
+ * definition extraction, and retrieval, which is genuinely useful on a page
  * you just scanned and works offline, on a phone, with no API key.
  *
  * Every function takes the block list that parseDocLang() returns, so it sees
@@ -188,7 +188,7 @@ const DATE_PATTERNS = [
   /\b(?:q[1-4]|h[12])\s*\d{4}\b/gi,
 ];
 
-/** Dates, money, numbers, addresses, names — the things people highlight. */
+/** Dates, money, numbers, addresses, names: the things people highlight. */
 export function entities(text) {
   const s = String(text || '');
   const dates = new Set();
@@ -223,11 +223,11 @@ export function entities(text) {
 const DEF = [
   /^(?<term>[A-Z][^.:\n]{2,60}?)\s+(?:is|are|was|were)\s+(?:defined as|known as|called)\s+(?<def>.{10,240})/i,
   /^(?<term>[A-Z][^.:\n]{2,60}?)\s+(?:refers to|means|stands for|describes)\s+(?<def>.{10,240})/i,
-  /^(?<term>[A-Z][^.:\n]{2,60}?)\s*(?:—|–|:)\s+(?<def>.{10,240})/,
+  /^(?<term>[A-Z][^.:\n]{2,60}?)\s*(?:\u2014|\u2013|:)\s+(?<def>.{10,240})/,
   /^(?<term>[^:\n]{2,60}?)\s*[:：]\s*(?<def>[^.۔]{10,240})/,
 ];
 
-/** Definitions the page states explicitly — never invented ones. */
+/** Definitions the page states explicitly: never invented ones. */
 export function definitions(blocks) {
   const out = [];
   for (const s of sentences(blocks)) {

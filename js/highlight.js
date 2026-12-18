@@ -3,7 +3,7 @@
    every tick is O(n²) in the page length and re-parses the same text dozens of
    times. StreamView appends only the new complete tags, so the work per tick is
    proportional to the new text. The output is byte-identical to highlight()
-   applied to the whole string — tags never span a flush boundary because we
+   applied to the whole string: tags never span a flush boundary because we
    only flush up to the last '>'. */
 
 export function highlight(text) {

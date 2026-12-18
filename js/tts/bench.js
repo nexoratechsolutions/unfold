@@ -128,10 +128,10 @@ export function benchTable(results) {
       r.model, r.voice,
       (r.bytes / 1048576).toFixed(2),
       Math.round(r.fetchMs),
-      r.g2pMs == null ? '—' : Math.round(r.g2pMs),
+      r.g2pMs == null ? '–' : Math.round(r.g2pMs),
       Math.round(r.synthMs || 0),
-      r.seconds == null ? '—' : r.seconds.toFixed(2),
-      r.rtf == null ? '—' : r.rtf.toFixed(3),
+      r.seconds == null ? '–' : r.seconds.toFixed(2),
+      r.rtf == null ? '–' : r.rtf.toFixed(3),
       Math.round(r.readyMs || 0),
       r.heapDeltaMB == null ? 'n/a' : r.heapDeltaMB.toFixed(1),
     ].join('\t'));

@@ -1,6 +1,6 @@
 /* Tesseract.js, Urdu only.
    Measured on a rendered Nastaliq page: 57.8% character error rate, against
-   74.7% for OCRia Nano's RTL recogniser. Neither is good — Nastaliq stacks and
+   74.7% for OCRia Nano's RTL recogniser. Neither is good: Nastaliq stacks and
    joins glyphs in ways line-level recognisers were not trained for. This is
    the better of the two, and it is honest about being a fallback: the UI warns
    before it runs. Tesseract on printed Naskh is considerably better than on

@@ -17,7 +17,7 @@ function init() {
     if (espeak._es_init() !== 0) throw new Error('eSpeak failed to start');
     if (nano._nu_init() !== 0) throw new Error('The voice failed to load');
     return { espeak, nano, maxTokens: nano._nu_max_tokens() };
-  })();
+  })().catch((err) => { ready = null; throw err; });
   return ready;
 }
 

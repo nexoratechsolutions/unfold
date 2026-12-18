@@ -4,8 +4,8 @@
    layout blocks with page geometry. ~32 MB of ONNX plus a 22 MB wasm, against
    385 MB for the 258M Docling build, and it is faster on a CPU.
 
-   The worker's job is to turn its blocks into DocLang, so the rest of the app —
-   overlay, Markdown, HTML, JSON — works without knowing which engine ran. */
+   The worker's job is to turn its blocks into DocLang, so the rest of the app
+   (overlay, Markdown, HTML, JSON) works without knowing which engine ran. */
 
 import { installModelCache, modelCacheStats } from './model-cache.js';
 

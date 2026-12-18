@@ -2,11 +2,11 @@
  *
  * Three integrated engines plus whatever the user imports. The rule this file
  * enforces is that every claim is derived from a measured number or from the
- * model's own metadata — never from a model name.
+ * model's own metadata, never from a model name.
  *
  *   sanotts    sanoTTS wasm, 28 voices, 15 languages, 0.5M–2.3M params
  *   urdu-nano  443,402-parameter Urdu voice, 24 kHz, vendored weights
- *   system     Web Speech API — no weights, no download, no offline guarantee
+ *   system     Web Speech API: no weights, no download, no offline guarantee
  *   custom     user-imported voice packs (sanoTTS/piperlite format)
  */
 
@@ -188,7 +188,7 @@ export async function probeDevice({ webgpu: wantGpu = false } = {}) {
 /** Four practical tiers. Several cheap signals rather than one browser API:
  *  cores and deviceMemory are Chromium-only, coarse pointer covers the rest,
  *  and SIMD is the one hard gate (without it the wasm voice cannot run at
- *  all). A manual override always wins — this only picks a default. */
+ *  all). A manual override always wins; this only picks a default. */
 export function tierOf(d) {
   if (!d) return 'standard';
   if (!d.simd) return 'minimal';
@@ -212,7 +212,7 @@ export function limitsFor(tier) {
   }
 }
 
-/** Which model suits this device — a preference, never a hidden override. */
+/** Which model suits this device: a preference, never a hidden override. */
 export function recommendModel(device) {
   // Neural wasm is the small, private, offline path and runs anywhere SIMD
   // does. Nothing here needs WebGPU, so a GPU is a nice-to-have rather than a

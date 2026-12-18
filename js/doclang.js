@@ -164,7 +164,8 @@ function tagNode(t) {
 }
 
 export function parseDocLang(src) {
-  const tokens = tokenize(src.replace(/^\uFEFF/, ''));
+  const input = typeof src === 'string' ? src : String(src ?? '');
+  const tokens = tokenize(input.replace(/^\uFEFF/, ''));
   const root = { type: 'root', children: [], bbox: [], attrs: {} };
   const stack = [root];
   let locBuf = [];
@@ -307,7 +308,7 @@ export function parseDocLang(src) {
     b.id = 'e' + id++;
     b.box = normBox(b.bbox, scale);
   }
-  return { blocks: merged, scale, raw: src };
+  return { blocks: merged, scale, raw: input };
 }
 
 function toItem(n) {

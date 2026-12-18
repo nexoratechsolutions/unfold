@@ -1,17 +1,17 @@
 /* Reads the parsed page aloud.
  *
  * Four backends, chosen per language and per device, all through one API:
- *   sanotts    sanoTTS wasm voices — 28 voices, 15 languages, 337 KB–9.1 MB
+ *   sanotts    sanoTTS wasm voices: 28 voices, 15 languages, 337 KB–9.1 MB
  *   urdu-nano  the 443,402-parameter Urdu voice (24 kHz, script-only)
  *   custom     imported sanoTTS/piperlite voice packs, stored on the device
- *   system     the Web Speech API — zero download, platform voices
+ *   system     the Web Speech API: zero download, platform voices
  *
  * Playback is streamed by sentence, not buffered whole: the first sentence
  * starts while the second is still being synthesized, the lookahead is capped
  * (so a long page never holds minutes of PCM), and pausing suspends the
  * AudioContext rather than stopping and re-seeking sources. Audio is handed to
- * WebAudio as Float32 directly — no WAV encode, no object URL, no second copy
- * — and a WAV is assembled only when someone actually asks to download one.
+ * WebAudio as Float32 directly: no WAV encode, no object URL, no second copy,
+ * and a WAV is assembled only when someone actually asks to download one.
  */
 
 import { UrduTts, toWav, SAMPLE_RATE } from './tts-urdu.js';
@@ -25,10 +25,25 @@ import { recordPerf, perfFor, perfLabel } from './tts/perf.js';
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
 export function scriptOf(text) {
-  const letters = [...text].filter((c) => /\p{L}/u.test(c));
-  if (!letters.length) return 'unknown';
-  const arabic = letters.filter((c) => ARABIC.test(c)).length;
-  return arabic / letters.length > 0.3 ? 'arabic' : 'latin';
+  const s = String(text ?? '');
+  let letters = 0;
+  let arabic = 0;
+  for (let i = 0; i < s.length;) {
+    const cp = s.codePointAt(i);
+    const size = cp > 0xFFFF ? 2 : 1;
+    i += size;
+    if (cp < 0x80) {
+      if ((cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122)) letters++;
+      continue;
+    }
+    const ch = size === 1 ? s[i - 1] : s.slice(i - size, i);
+    if (/\p{L}/u.test(ch)) {
+      letters++;
+      if (ARABIC.test(ch)) arabic++;
+    }
+  }
+  if (!letters) return 'unknown';
+  return arabic / letters > 0.3 ? 'arabic' : 'latin';
 }
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -427,11 +442,13 @@ export class Reader {
     if (lastRtf > 0.7) {
       this.onState({
         playing: true, stage: 'loading',
-        warning: `${target.name || target.voiceId} synthesizes at ${lastRtf.toFixed(1)}× real time on this device — sentences will pause between chunks. heartnano-dsp is 0.08× and is the default.`,
+        warning: `${target.name || target.voiceId} synthesizes at ${lastRtf.toFixed(1)}× real time on this device. Sentences will pause between chunks. heartnano-dsp is 0.08× and is the default.`,
       });
     }
 
     const chunks = chunksOf(clean, { max: this.limits.chars });
+    const native = target.model === 'sanotts'
+      && (target.descriptor?.runtime || this.descriptorFor(target)?.runtime) !== 'snt_nano';
     const parts = [];
     let sr = 24000;
     let synthMs = 0;
@@ -443,22 +460,20 @@ export class Reader {
       const r = await this.synthesizeChunk(chunk, target, opts);
       // Models without a duration knob are resampled here instead, so the
       // exported WAV lasts as long as the streamed playback does.
-      const native = target.model === 'sanotts'
-        && (target.descriptor?.runtime || this.descriptorFor(target)?.runtime) !== 'snt_nano';
       const pcm = faded(r.pcm, r.sampleRate);
       const body = rate !== 1 && !native ? resampled(pcm, rate) : pcm;
       // The same punctuation pause the streamed path inserts, so an exported
       // WAV lasts what the spoken page lasts instead of running sentences together.
       const gap = i === chunks.length - 1 ? 0 : Math.round(r.sampleRate * pauseAfter(chunk) / 1000);
-      if (!gap) { parts.push(body); continue; }
-      const withGap = new Float32Array(body.length + gap);
-      withGap.set(body, 0);
-      parts.push(withGap);
       sr = r.sampleRate;
       synthMs += r.synthMs || 0;
       g2pMs += r.g2pMs || 0;
       phonemes += r.phonemes || 0;
       bytes = Math.max(bytes, r.bytes || 0);
+      if (!gap) { parts.push(body); continue; }
+      const withGap = new Float32Array(body.length + gap);
+      withGap.set(body, 0);
+      parts.push(withGap);
     }
     const total = parts.reduce((n, p) => n + p.length, 0);
     const pcm = new Float32Array(total);
@@ -496,6 +511,7 @@ export class Reader {
       run.parts = null;
       this.run = null;
     }
+    this.disarmGesture();
     this.playing = false;
     this.paused = false;
     try { speechSynthesis.cancel(); } catch {}
@@ -515,6 +531,15 @@ export class Reader {
 
   async resume() {
     if (!this.paused) return false;
+    const run = this.run;
+    if (run?.stalled) {
+      // The browser froze the audio clock mid-page. The old loop has already
+      // returned, so resume has to restart from the chunk that was playing.
+      this.paused = false;
+      try { await this.ctx?.resume(); } catch {}
+      await this.restartAt(run, run.index);
+      return true;
+    }
     if (this.ctx?.state === 'suspended') await this.ctx.resume();
     if (this.utterance) { try { speechSynthesis.resume(); } catch {} }
     this.playing = true;
@@ -552,13 +577,6 @@ export class Reader {
 
     const sentences = chunksOf(clean, { max: this.limits.chars });
     if (!sentences.length) throw new Error('Nothing to read yet.');
-    for (const s of sentences) {
-      if (scriptOf(s) === 'arabic' && /\d/.test(s)) {
-        // The Urdu frontend spells numbers out itself; anything else in an
-        // Arabic-script sentence is the caller's problem, surfaced early.
-        break;
-      }
-    }
 
     const ctx = this.audioCtx();
     // Browsers start an AudioContext suspended until a gesture. If a resume
@@ -579,14 +597,14 @@ export class Reader {
     this.playing = true;
     this.paused = false;
     if (blocked) {
-      this.onState({ playing: true, blocked: true, warning: 'Audio needs one tap on the page — tap Play again or press space.' });
+      this.onState({ playing: true, blocked: true, warning: 'Audio needs one tap on the page. Tap Play again or press space.' });
       const clear = () => { if (ctx.state === 'running') { ctx.removeEventListener('statechange', clear); this.onState({ playing: this.playing, resumed: true }); } };
       ctx.addEventListener('statechange', clear);
     } else if (switchedFrom) {
       const rtf = Number(perfFor('sanotts', switchedFrom)?.rtf) || 0;
       this.onState({
         playing: true, stage: 'loading',
-        warning: `${switchedFrom} synthesizes at ${rtf.toFixed(1)}× real time on this device, which pauses between sentences — reading with heartnano-dsp instead.`,
+        warning: `${switchedFrom} synthesizes at ${rtf.toFixed(1)}× real time on this device, which pauses between sentences. Reading with heartnano-dsp instead.`,
       });
     }
 
@@ -711,7 +729,7 @@ export class Reader {
       // and still take 40 s on its first sentence.
       const wallRtf = prepared.wallMs / 1000 / Math.max(0.25, res.seconds);
       const slow = res.rtf > 0.7 || wallRtf > 1.0 || prepared.wallMs > Math.max(3000, res.seconds * 1500);
-      if (i === run.index && !run.switched && slow && run.sentences.length > 1) {
+      if (!run.switched && slow && run.sentences.length > 1) {
         run.switched = true;
         const fast = this.resolve({ model: 'sanotts', voice: 'heartnano-dsp', rate });
         if (fast && fast.voiceId !== target.voiceId) {
@@ -820,6 +838,7 @@ export class Reader {
       if (ctx.currentTime === lastAudio && now() - wallStart > 4000) {
         // Four seconds of wall time with no audio clock movement: paused.
         run.stalled = true;
+        if (run.watchdog) clearInterval(run.watchdog);
         this.playing = false;
         this.paused = true;
         this.onState({
@@ -833,7 +852,7 @@ export class Reader {
     }
   }
 
-  /** Resolve when the context reaches `want`, or after `ms` — whichever first. */
+  /** Resolve when the context reaches `want`, or after `ms`, whichever first. */
   untilState(ctx, want, ms) {
     if (ctx.state === want) return Promise.resolve(true);
     return new Promise((resolve) => {
@@ -907,7 +926,7 @@ export class Reader {
   }
 
   /** Keep at most `limits.maxLoadedVoices` voices resident. Called before a
-   *  load so the peak is one voice, not two — the phone is the reason. */
+   *  load so the peak is one voice, not two; the phone is the reason. */
   async fit(engine, keepKey, opts = {}) {
     while (engine.loadedKeys.length >= this.limits.maxLoadedVoices && !engine.loadedKeys.includes(keepKey)) {
       const victim = engine.lru(keepKey);
@@ -969,12 +988,12 @@ export class Reader {
   }
 
   /** Build a WAV of the whole text on demand. Deliberately not kept in memory
-   *  while reading — a 10-minute page would be ~110 MB of float samples. */
+   *  while reading; a 10-minute page would be ~110 MB of float samples. */
   async wavBlob(text, opts = {}) {
     const target = this.resolve(opts);
     if (target.model === 'system') throw new Error('The system voice cannot be exported.');
     const res = await this.synthesize(text, opts);
-    return toWav(res.pcm);
+    return toWav(res.pcm, res.sampleRate);
   }
 
   /** Memory the speech stack is holding, where the browser exposes it. */

@@ -3,8 +3,8 @@
  * The point is not to guess a BCP-47 tag from a model. It is to make three
  * distinctions that actually change what the app does:
  *
- *   script   latin | arabic | mixed   — decides highlighting, direction, voice
- *   language en | ur | ar | fa | roman-ur — decides which voice can speak it
+ *   script   latin | arabic | mixed: decides highlighting, direction, voice
+ *   language en | ur | ar | fa | roman-ur: decides which voice can speak it
  *            and which normalisation rules apply
  *   mixed    true when one page genuinely contains more than one language, so
  *            the reader can split instead of mispronouncing half the page
@@ -69,7 +69,17 @@ export function scriptCounts(text) {
   let arabic = 0;
   let digit = 0;
   let other = 0;
-  for (const ch of String(text)) {
+  const s = String(text);
+  for (let i = 0; i < s.length;) {
+    const cp = s.codePointAt(i);
+    const size = cp > 0xFFFF ? 2 : 1;
+    i += size;
+    if (cp < 0x80) {
+      if ((cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122)) latin++;
+      else if (cp >= 48 && cp <= 57) digit++;
+      continue;
+    }
+    const ch = size === 1 ? s[i - 1] : s.slice(i - size, i);
     if (/\p{L}/u.test(ch)) {
       if (/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(ch)) arabic++;
       else if (/[A-Za-z\u00C0-\u024F]/.test(ch)) latin++;
@@ -79,8 +89,7 @@ export function scriptCounts(text) {
   return { latin, arabic, digit, other, letters: latin + arabic + other };
 }
 
-export function detectScript(text) {
-  const c = scriptCounts(text);
+function scriptFromCounts(c) {
   if (!c.letters) return 'unknown';
   if (!c.latin) return 'arabic';
   if (!c.arabic) return 'latin';
@@ -90,6 +99,10 @@ export function detectScript(text) {
   return 'mixed';
 }
 
+export function detectScript(text) {
+  return scriptFromCounts(scriptCounts(text));
+}
+
 /**
  * Best language guess with a confidence in [0,1] and the evidence behind it.
  * Never claims more than the rules can support: an Urdu page with no Urdu-only
@@ -97,8 +110,8 @@ export function detectScript(text) {
  */
 export function detectLanguage(text) {
   const s = String(text || '');
-  const script = detectScript(s);
   const c = scriptCounts(s);
+  const script = scriptFromCounts(c);
   const evidence = [];
   if (!c.letters) return { lang: 'unknown', script, confidence: 0, mixed: false, evidence: ['no letters'] };
 
@@ -177,7 +190,10 @@ export function segments(text, maxChars = 240) {
 const PRON_KEY = 'unfold.pronounce.v1';
 
 export function pronunciations() {
-  try { return JSON.parse(localStorage.getItem(PRON_KEY) || '[]'); } catch { return []; }
+  try {
+    const list = JSON.parse(localStorage.getItem(PRON_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((p) => p && typeof p.word === 'string' && typeof p.replacement === 'string') : [];
+  } catch { return []; }
 }
 
 export function setPronunciations(list) {
@@ -209,7 +225,7 @@ export function applyPronunciation(text) {
   let out = String(text);
   for (const { word, replacement } of list) {
     const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(`(^|[^\\p{L}\\p{M}])(${esc})(?=$|[^\\p{L}\\p{M}])`, 'giu'), `$1${replacement}`);
+    out = out.replace(new RegExp(`(^|[^\\p{L}\\p{M}])(${esc})(?=$|[^\\p{L}\\p{M}])`, 'giu'), (m, pre) => pre + replacement);
   }
   return out;
 }

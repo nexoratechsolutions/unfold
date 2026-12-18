@@ -5,20 +5,20 @@
    Static hosts like GitHub Pages cannot set headers, so this is the only way
    to keep multi-threaded inference there.
 
-   What is precached is deliberately small: the HTML, CSS and the JavaScript
-   module graph — 150 KB or so. Model weights and the 5 MB of TTS/OCR
-   runtimes are NOT fetched at install. A visitor who only wants OCR should
-   not pay for the Urdu voice, and a phone on a data plan should not be made
-   to download five megabytes before the first paint. Those files are cached
-   the first time something actually asks for them (the fetch handler below),
-   and transformers.js/our own voice cache keep weights in their own buckets. */
+   What is precached is the whole app shell: HTML, CSS, the JavaScript module
+   graph, the small vendored TTS/OCR runtimes and the demo samples. Installing
+   the worker happens after first paint, so this never blocks the page. Model
+   weights stay out of the shell and are cached once in their own buckets
+   (`unfold-models` for OCR, `unfold-tts` for voices), which activation never
+   removes. Pinned CDN scripts are cached once in `unfold-cdn`. */
 
-const SHELL = 'unfold-v28';
+const SHELL = 'unfold-v29';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './css/app.css',
   './js/app.js',
+  './js/highlight.js',
   './js/doclang.js',
   './js/engines.js',
   './js/worker.js',
@@ -31,6 +31,21 @@ const SHELL_ASSETS = [
   './js/model-cache.js',
   './js/tts/en-normalize.js',
   './tts/sanotts/heartnano_dsp.js',
+  './tts/sanotts/snt_g2p.js',
+  './tts/sanotts/snt_g2p.wasm',
+  './tts/sanotts/snt_g2p.data',
+  './tts/sanotts/snt_voice.js',
+  './tts/sanotts/snt_voice.wasm',
+  './tts/sanotts/snt_nano_heart.js',
+  './tts/sanotts/snt_nano_heart.wasm',
+  './tts/sanotts/snt_nano_heartnano.js',
+  './tts/sanotts/snt_nano_heartnano.wasm',
+  './tts/sanotts/trellis_frontend.js',
+  './tts/espeak-ur.js',
+  './tts/espeak-ur.wasm',
+  './tts/nano.js',
+  './tts/nano.wasm',
+  './tts/phones.json',
   './js/studio.js',
   './js/workspace.js',
   './js/library.js',
@@ -51,11 +66,55 @@ const SHELL_ASSETS = [
   './assets/icon-512.png',
   './assets/maskable-512.png',
   './assets/apple-touch-icon.png',
+  './samples/index.json',
+  './samples/report.doclang',
+  './samples/report.html',
+  './samples/report.png',
+  './samples/page1.png',
+  './samples/urdu.png',
+  './samples/thumbs/report.jpg',
+  './samples/thumbs/page1.jpg',
+  './samples/thumbs/urdu.jpg',
 ];
 
-/* Buckets this worker must never delete: transformers.js keeps its own, and
-   the voice studio keeps downloaded weights in `unfold-tts`. */
-const KEEP = new Set([SHELL, 'transformers-cache', 'unfold-models', 'unfold-tts']);
+/* Buckets this worker must never delete: transformers.js keeps its own, the
+   OCR worker keeps model weights in `unfold-models`, the voice studio keeps
+   downloaded voices in `unfold-tts`, and pinned CDN code lives in `unfold-cdn`.
+   Only a new deploy (a new service worker whose activation calls the cleanup
+   below) removes the previous shell bucket. */
+const KEEP = new Set([SHELL, 'transformers-cache', 'unfold-models', 'unfold-tts', 'unfold-cdn']);
+
+/* Pinned CDN code and language data (never model weights: those stay in
+   `unfold-models` so they are stored once). Cache API works for cross-origin
+   GET responses too, so the same bytes are available offline after one load. */
+const CDN_CACHE = 'unfold-cdn';
+const CDN_HOST = /^(?:cdn\.jsdelivr\.net|tessdata\.projectnaptha\.com)$/i;
+const CDN_FILE = /\.(?:m?js|bcmap|gz)$/i;
+
+async function cdnCacheFirst(req) {
+  let cache = null;
+  try {
+    cache = await caches.open(CDN_CACHE);
+    const hit = await cache.match(req.url);
+    if (hit) return hit;
+  } catch { /* private mode */ }
+  try {
+    const res = await fetch(req);
+    if (cache && res && res.ok && res.status === 200) {
+      const copy = res.clone();
+      cache.put(req.url, copy).catch(() => {});
+    }
+    return res;
+  } catch {
+    if (cache) {
+      try {
+        const hit = await cache.match(req.url);
+        if (hit) return hit;
+      } catch {}
+    }
+    return Response.error();
+  }
+}
 
 const isolated = (res) => {
   // opaque and redirected responses cannot be re-wrapped with new headers
@@ -70,8 +129,11 @@ const isolated = (res) => {
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(SHELL)
-      .then((c) => c.addAll(SHELL_ASSETS))
-      .catch(() => {})            // a missing asset must not block activation
+      // Add one by one: one missing asset must not drop the whole shell. A
+      // reload request makes a new deploy fetch fresh files, not HTTP cache.
+      .then((c) => Promise.allSettled(
+        SHELL_ASSETS.map((u) => c.add(new Request(u, { cache: 'reload' }))),
+      ))
       .then(() => self.skipWaiting()),
   );
 });
@@ -98,10 +160,16 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
 
-  // cross-origin (CDN modules, model weights) is left alone: those are CORS
-  // fetches that COEP already permits, and proxying 385 MB through a worker
-  // would only add latency and break range requests.
-  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  if (req.method !== 'GET') return;
+  // Cross-origin: model weights and voices are left alone (their own caches,
+  // with resume support, keep them once). Small pinned CDN code and Tesseract
+  // language data are cached here so a second load works offline.
+  if (url.origin !== location.origin) {
+    if (CDN_HOST.test(url.hostname) && CDN_FILE.test(url.pathname) && !req.headers.has('range')) {
+      e.respondWith(cdnCacheFirst(req));
+    }
+    return;
+  }
   // a cache-only request cannot be satisfied by a network-first path
   if (req.cache === 'only-if-cached' && req.mode !== 'same-origin') return;
   // Range requests (resumable voice downloads) must reach the server.
@@ -150,9 +218,12 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith(
     caches.match(req).then((hit) => {
-      if (hit) return isolated(hit);
+      if (hit) return url.pathname.endsWith('.png') ? hit : isolated(hit);
       return fetch(req)
-        .then((res) => (url.pathname.endsWith('.png') ? res : isolated(store(res))))
+        .then((res) => {
+          const stored = store(res);
+          return url.pathname.endsWith('.png') ? stored : isolated(stored);
+        })
         .catch(() => Response.error());
     }),
   );

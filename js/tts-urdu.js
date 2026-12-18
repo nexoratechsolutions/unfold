@@ -32,7 +32,7 @@ const DIGIT_MAP = new Map([...DIGIT_FROM].map((char, i) => [char, [...DIGIT_TO][
 
 const NUMBER = /[+-]?[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?(?:[ \t]*%)?/g;
 const GROUPING = /^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3})$/;
-const PUNCTUATION = new Set([...'۔،؛؟!?.,:;…()«»"\'“”–—-']);
+const PUNCTUATION = new Set([...'۔،؛؟!?.,:;…()«»"\'“”–\u2014-']);
 
 function cardinal(value) {
   const words = [];
@@ -84,7 +84,7 @@ export function normalize(input, { lenient = false } = {}) {
     return GROUPING.test(grouped) ? grouped : m;
   });
 
-  if (!lenient && /[0-9]\s*[:/–—-]\s*[0-9]/.test(text)) {
+  if (!lenient && /[0-9]\s*[:/–\u2014-]\s*[0-9]/.test(text)) {
     throw new Error('Write times, fractions, dates, and ranges out in Urdu words.');
   }
 
@@ -226,6 +226,8 @@ export class UrduTts {
       const err = new Error(event.message || 'The voice engine crashed');
       for (const w of this.pending.values()) w.reject(err);
       this.pending.clear();
+      this.worker?.terminate();
+      this.worker = null;
     };
   }
 
@@ -292,6 +294,8 @@ export class UrduTts {
   }
 
   dispose() {
+    const err = new Error('The voice engine was stopped.');
+    for (const w of this.pending.values()) w.reject(err);
     this.worker?.terminate();
     this.worker = null;
     this.pending.clear();
@@ -300,7 +304,8 @@ export class UrduTts {
 }
 
 /** 16-bit mono WAV of the samples, for playback and download. */
-export function toWav(pcm) {
+export function toWav(pcm, sampleRate = SAMPLE_RATE) {
+  const rate = Number(sampleRate) || SAMPLE_RATE;
   const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
   const write = (offset, text) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
   write(0, 'RIFF');
@@ -309,8 +314,8 @@ export function toWav(pcm) {
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, 1, true);
-  view.setUint32(24, SAMPLE_RATE, true);
-  view.setUint32(28, SAMPLE_RATE * 2, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   write(36, 'data');

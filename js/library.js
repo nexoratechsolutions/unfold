@@ -50,7 +50,7 @@ const reqP = (req) => new Promise((resolve, reject) => {
   req.onerror = () => reject(req.error);
 });
 
-const all = async () => reqP((await store()).getAll()) || [];
+const all = async () => (await reqP((await store()).getAll())) || [];
 
 /** FNV-1a over the text: a fast, stable content id in ~10 lines, no dependency. */
 function hash(text) {
@@ -111,6 +111,7 @@ export async function saveDocument({ id, name, text, engine = 'unknown', meta = 
 
   const doc = target ? {
     ...target,
+    contentId,
     name: name || target.name,
     updatedAt: now,
     engine: engine || target.engine,
@@ -237,8 +238,10 @@ export async function setPosition(id, position) {
   if (!id) return null;
   const doc = await getDocument(id);
   if (!doc) return null;
-  doc.position = position ? { ...position, at: Date.now() } : null;
-  doc.updatedAt = Date.now();
+  const next = position ? { ...position, at: Date.now() } : null;
+  const prev = doc.position;
+  if (prev && next && prev.sentence === next.sentence && prev.total === next.total) return prev;
+  doc.position = next;
   await reqP((await store('readwrite')).put(doc));
   return doc.position;
 }
@@ -310,7 +313,12 @@ export async function exportBundle(ids = null) {
 
 /** Import a bundle or a plain text/Markdown file. Anything malformed is refused. */
 export async function importBundle(data) {
-  const parsed = typeof data === 'string' ? JSON.parse(data) : data;
+  let parsed;
+  try {
+    parsed = typeof data === 'string' ? JSON.parse(data) : data;
+  } catch {
+    throw new Error('That file is not valid JSON.');
+  }
   if (!parsed || parsed.format !== 'unfold.library' || !Array.isArray(parsed.documents)) {
     throw new Error('That is not an Unfold library file (expected "format": "unfold.library").');
   }
@@ -340,13 +348,10 @@ export async function importTextFile(file, collection = 'Imported') {
   const text = await file.text();
   if (!text.trim()) throw new Error('That file is empty.');
   if (text.length > 4_000_000) throw new Error('That file is larger than 4 MB of text; split it first.');
-  const isMd = /\.md$/i.test(file.name);
   const base = file.name.replace(/\.[a-z0-9]+$/i, '');
   // DocLang is the library's native format; wrap plain text so the same parser,
   // renderer and reader handle it as any other page.
-  const doclang = isMd
-    ? text.split(/\n{2,}/).map((p) => `<text>${p.replace(/</g, '&lt;')}</text>`).join('\n')
-    : text.split(/\n{2,}/).map((p) => `<text>${p.replace(/</g, '&lt;')}</text>`).join('\n');
+  const doclang = text.split(/\n{2,}/).map((p) => `<text>${p.replace(/</g, '&lt;')}</text>`).join('\n');
   const out = await saveDocument({ name: base, text: doclang, engine: 'text', meta: { file: file.name }, collection });
   return out.doc;
 }
@@ -355,11 +360,12 @@ export async function importTextFile(file, collection = 'Imported') {
 export function documentToResult(doc) {
   const text = doc.text || '';
   const isDoclang = looksLikeDocLang(text);
+  const parsed = isDoclang ? parseDocLang(text) : null;
   return {
     text,
     ok: isDoclang,
-    markdown: doc.markdown || (isDoclang ? toMarkdown(parseDocLang(text).blocks) : text),
-    parsed: isDoclang ? parseDocLang(text) : null,
+    markdown: doc.markdown || (parsed ? toMarkdown(parsed.blocks) : text),
+    parsed,
     meta: { engine: doc.engine, page: doc.name, ms: 0, note: 'from library' },
   };
 }

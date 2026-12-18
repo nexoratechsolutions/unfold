@@ -1,4 +1,4 @@
-# Performance audit — Unfold
+# Performance audit - Unfold
 
 Scope: this repository (a static site that runs Granite Docling in the browser) and its runtime
 (transformers.js 3.8.1 → ONNX Runtime Web, WebGPU EP / WASM EP).
@@ -53,7 +53,7 @@ a few milliseconds of bandwidth, in WASM it is bounded by cores × effective ban
 
 ---
 
-## 2. Measurement setup — and its limits
+## 2. Measurement setup - and its limits
 
 | | |
 | --- | --- |
@@ -154,7 +154,7 @@ For this stack that is the wrong layer, and it could not be validated:
 - Attention, KV-cache layout and quantised matmul live inside the ONNX graph. A standalone kernel
   loses its gains to layout conversions unless you own the whole runtime.
 - **There is no GPU in this environment.** Any shader I wrote would be untested code claiming a
-  speedup — exactly the kind of fabricated result the brief forbids.
+  speedup - exactly the kind of fabricated result the brief forbids.
 
 If custom kernels are the goal, the project to fork is WebLLM (MLC), which owns its WGSL kernels and
 KV-cache layout. On this stack the win comes from execution provider + dtype + threads, which is what
@@ -168,7 +168,7 @@ KV-cache layout. On this stack the win comes from execution provider + dtype + t
    `vision_encoder`, `embed_tokens`, `decoder_model_merged`. Expect ~1.1 GB fp16, ~300 MB q4.
 2. **Port the processor.** SigLIP2 resize/normalise, 512² tiling, the 0.1M density router that picks
    64 vs 256 tokens per tile, and the 512-grid location tokens. None of this exists in JS today.
-3. **Implement the model class** in transformers.js — or drive `onnxruntime-web` directly with your
+3. **Implement the model class** in transformers.js - or drive `onnxruntime-web` directly with your
    own greedy loop (~300 lines, one less dependency).
 4. **Then** everything in §5 applies unchanged, plus fp16 on WebGPU, which is where a 500M model
    becomes interactive.
@@ -183,8 +183,8 @@ bandwidth floor near 1 ms/token (20–40 tok/s with overhead); an integrated GPU
 
 | Feature | Detection | Fallback |
 | --- | --- | --- |
-| WebGPU | `navigator.gpu.requestAdapter()` — can be null even when the API exists | WASM EP |
-| WASM SIMD | assumed | — |
+| WebGPU | `navigator.gpu.requestAdapter()` - can be null even when the API exists | WASM EP |
+| WASM SIMD | assumed | - |
 | WASM threads / SAB | `crossOriginIsolated` | single thread (3.8× slower, measured) |
 | Persistent storage | `navigator.storage.persist()` | cache may be evicted |
 | `deviceMemory` | Chromium only | core count |
@@ -196,11 +196,11 @@ crawling.
 
 ## 9. Remaining bottlenecks
 
-- **Decode bandwidth** — irreducible without a GPU. The 258M ONNX export has no MTP heads.
-- **Prefill at 1500 px** — 13–17 tiles is a lot. Column-aware cropping would cut TTFT but needs a
+- **Decode bandwidth** - irreducible without a GPU. The 258M ONNX export has no MTP heads.
+- **Prefill at 1500 px** - 13–17 tiles is a lot. Column-aware cropping would cut TTFT but needs a
   layout detector.
-- **Cold start** — 385 MB is 385 MB. The only levers left are a smaller model or a nearer CDN.
-- **No 500M in-browser path** — §0 and §7.
+- **Cold start** - 385 MB is 385 MB. The only levers left are a smaller model or a nearer CDN.
+- **No 500M in-browser path** - §0 and §7.
 
 ---
 
@@ -214,7 +214,7 @@ python3 tools/serve.py 8000
 
 ---
 
-# Voice pipeline — audit and optimisations
+# Voice pipeline - audit and optimisations
 
 Measured in the same headless Chromium used for §2 (2 cores, 8 GB, no WebGPU, SIMD on), serving the
 repository from `tools/serve.py` over HTTP/2. Percentage figures are this machine; the *relative*
@@ -270,7 +270,7 @@ changes are structural and do not depend on the hardware.
 | Sample thumbnails on first paint | 784 KB PNG | 27 KB JPEG, deferred | file sizes; `requestIdleCallback` |
 | heartnano weights | 345,232 B | 345,232 B | unchanged, measured from the Hub |
 | Warm synthesis, heartnano (2.62 s audio) | 132 ms (RTF 0.05) per **fresh** call, after Cache API read + transfer + f16 pass | 66–90 ms warm, no re-read | 10 repeated calls in one tab |
-| First synth after install (heartnano, cached) | — | 90 ms | stress harness "repeat synthesis" |
+| First synth after install (heartnano, cached) | - | 90 ms | stress harness "repeat synthesis" |
 | Unload → reload from cache (no network) | not possible (no unload) | 39–49 ms | stress harness |
 | Voices resident after switching two voices (tier `low`) | 2 | 1 | stress harness |
 | Podcast-length page (10 min) PCM held | one ~57 MB Float32Array + 57 MB WAV + Blob + decoded copy | ≤ lookahead (3 s ≈ 288 KB) + one sentence | by construction |
@@ -288,13 +288,13 @@ recommends heartnano (337 KB, int8).
 
 | Test | Result on this machine |
 | --- | --- |
-| 10× repeat synthesis | pass — first 3,940 ms (includes install), last 90 ms, heap 6→8 MB |
-| Switch between two installed voices | pass — 1 voice retained at tier `low` |
-| Unload / reload from cache | pass — worker bytes 345,232 → 0, reload 49 ms, no network |
-| Cancel a model download | pass — `AbortError`, nothing cached |
-| Worker crash recovery | pass — new worker speaks 46,592 samples |
-| Bad voice key | pass — HTTP 404 surfaced, no substitute voice |
-| Failed load leaves no state | pass — loaded bytes unchanged |
+| 10× repeat synthesis | pass - first 3,940 ms (includes install), last 90 ms, heap 6→8 MB |
+| Switch between two installed voices | pass - 1 voice retained at tier `low` |
+| Unload / reload from cache | pass - worker bytes 345,232 → 0, reload 49 ms, no network |
+| Cancel a model download | pass - `AbortError`, nothing cached |
+| Worker crash recovery | pass - new worker speaks 46,592 samples |
+| Bad voice key | pass - HTTP 404 surfaced, no substitute voice |
+| Failed load leaves no state | pass - loaded bytes unchanged |
 
 ## V.5 Remaining bottlenecks
 
@@ -311,14 +311,14 @@ recommends heartnano (337 KB, int8).
 
 ## V.6 Other candidates, verified and not integrated
 
-Sizes below were measured directly — Hub file listings, `Content-Length`, and the ONNX initializer
-dims read by `js/tts/custom.js` — not copied from model cards.
+Sizes below were measured directly - Hub file listings, `Content-Length`, and the ONNX initializer
+dims read by `js/tts/custom.js` - not copied from model cards.
 
 | Candidate | What it actually is | Measured | Why it is not a voice in this app |
 | --- | --- | --- | --- |
 | **KittenTTS nano** (`KittenML/kitten-tts-nano-0.1`, Apache-2.0) | ONNX acoustic+vocoder, 8 voices in `voices.npz` | 23,847,845 B `.onnx` + 10,294 B `voices.npz`; **15,717,843 parameters**; 21.62 MB of initializers; opset 20; inputs `input_ids`, `style`, `speed`; outputs `waveform`, `duration` | Needs ONNX Runtime Web (~11 MB wasm) plus its text frontend and `voices.npz` parsing. That is a second inference stack for a 23 MB model, on top of a 337 KB voice that already speaks. The ONNX inspector recognises it and says so instead of faking a clone. |
 | **pocket-tts** (`kyutai-labs/pocket-tts`, MIT repo) | Python/PyTorch TTS with cloning; 1.9M/6.9M/18.2M English variants | Repo exists (10.4k stars); no ONNX voice pack in the sanoTTS format; third-party browser ports are separate Rust/wasm or ORT-web projects | Cloning is real but not browser-ready *here*: integrating it means shipping that separate runtime. The studio states this and keeps recorded samples for a future compatible engine rather than advertising a clone button. |
-| **mesm-tts** (`mesmertech/mesm-tts`) | — | `api.github.com/repos/mesmertech/mesm-tts` → **404**; GitHub search for “mesm tts” → **0 results** | Nothing verifiable to integrate. “Heart v2g” could not be found in any repository or model listing. Not claimed. |
+| **mesm-tts** (`mesmertech/mesm-tts`) | - | `api.github.com/repos/mesmertech/mesm-tts` → **404**; GitHub search for “mesm tts” → **0 results** | Nothing verifiable to integrate. “Heart v2g” could not be found in any repository or model listing. Not claimed. |
 | **tiny-urdu-tts 4.5M** (`zafar205/tiny-urdu-tts-4.5-million-parameters`, Apache-2.0) | ONNX Urdu TTS, **Roman Urdu input**, 24 kHz, voices F2/M2 | `model.onnx` 21,420,254 B; `model.safetensors` 18,201,580 B; config `frontend: "tiny-urdu"`, `max_tokens: 512` | The app already ships a 443,402-parameter Urdu-script voice at 1.6 MB that speaks the OCR output directly. This one wants Roman Urdu and a different frontend for 13× the download, so it is documented as a candidate, not added as a second Urdu pipeline. |
 | **sanoTTS** (`Ampixa/sanoTTS`) | 28 voices, 15 languages, 0.5M–2.3M params | Runtime 3,831,930 B; heartnano 345,232 B / 294,279 params; heart 9,137,920 B / 2,272,145 params | **Integrated.** This is the engine behind the studio. |
 
@@ -328,7 +328,7 @@ synthesized **79,616 samples at 24 kHz (3.32 s)** in **157 ms** of wasm (RTF 0.0
 first install that fetched the 3.8 MB runtime and the 345,232 B voice; warm repeat **58,368 samples in
 75 ms**. Cache after the run: `unfold-tts` 3 files / 338 KB (meta + both blobs), shell 91 KB compressed.
 
-## V.7 Phase 4 — workspace, assistant, language routing
+## V.7 Phase 4 - workspace, assistant, language routing
 
 Same machine for every number (2 cores, 8 GB, no WebGPU, headless Chromium 158). Measured from the
 live page with `performance.now()` around the real exported functions, not from estimates.
@@ -361,8 +361,8 @@ control inside the reading sheet is **40 px** tall and inputs are 16 px (no iOS 
 is `min(560px, 100vw − 32px)` with `100dvh` and safe-area padding.
 
 **Mixed-language routing, measured:** a two-sentence page (`Hello there.` + `یہ اردو ہے۔`) with an
-English voice selected produced two states — sentence 0 `heartnano`/`sanotts`, sentence 1
-`urdu-nano`/`urdu-nano` — i.e. the Latin run never reaches the Urdu phonemizer and the Urdu run never
+English voice selected produced two states - sentence 0 `heartnano`/`sanotts`, sentence 1
+`urdu-nano`/`urdu-nano` - i.e. the Latin run never reaches the Urdu phonemizer and the Urdu run never
 reaches the English one. Routing costs one `detectLanguage` call per sentence: 0.1–0.3 ms for a
 normal sentence.
 
@@ -379,15 +379,15 @@ so the saved position is a real index, not a scroll guess.
 - `navigator.storage.persist()` reduces eviction but does not guarantee it; export the bundle if a
   library matters.
 - Camera capture is a file input with `capture="environment"`. It opens the phone camera without
-  permissions plumbing, but it cannot preview or crop before OCR — one photo per tap.
+  permissions plumbing, but it cannot preview or crop before OCR - one photo per tap.
 
-## V.8 Phase 4 — speech quality, rate, and the silent-play bug
+## V.8 Phase 4 - speech quality, rate, and the silent-play bug
 
 The report was “sanoTTS sounds robotic and some options do not work”. Three separate causes, all
 measured here on 2 cores / 8 GB / no WebGPU, headless Chromium 158, voice weights from the Cache API.
 
 **1. The default voice was the robot.** `recommendVoice()` picked the smallest voice that fit, which
-is `heartnano` everywhere — 294K parameters, int8, 345 KB. It is 20× smaller than `heart` (2.27M, f32,
+is `heartnano` everywhere - 294K parameters, int8, 345 KB. It is 20× smaller than `heart` (2.27M, f32,
 9.1 MB) and it sounds it: 36% of its energy sits in 100–200 Hz (muddy, boomy formants) against 23.5%
 for `heart`, which is within a point of the Piper `amy` voice. The default is now `heart` on any
 device reporting 4 GB or more; `heartnano` stays for a genuinely tight phone. Both voices carry a
@@ -441,12 +441,12 @@ Remaining honest limits: the nano voices have no duration knob, so their rate sh
 costs 9.1 MB on first use where `heartnano` costs 345 KB; and int8 is still the right choice on a
 phone with 2 GB.
 
-## V.9 Phase 4 — OCR model cache, heart-nano DSP, English normalisation
+## V.9 Phase 4 - OCR model cache, heart-nano DSP, English normalisation
 
 **“I have to keep downloading the OCR model.”** It was never in a Cache API bucket: after a LiteParse
 run, `caches.keys()` held only the app shell and a TTS bucket. transformers.js caches model files
 under a URL that Hugging Face answers with a redirect, and whether that is storable differs by
-browser — the old code relied on it and lost. Both model workers now install `js/model-cache.js`,
+browser - the old code relied on it and lost. Both model workers now install `js/model-cache.js`,
 which owns a bucket (`unfold-models`) keyed by the URL the engine requested:
 
 | | before | after |
@@ -454,7 +454,7 @@ which owns a bucket (`unfold-models`) keyed by the URL the engine requested:
 | `unfold-models` after one LiteParse run | absent | **12 files, 13 MB** (model + wasm + layout) |
 | second run | ~18 s of downloads again | **7.0 s total**, no model fetch (wasm compile only) |
 | storage pill after a run | “Model not downloaded” | updated from the real cache |
-| Range / resumable requests | — | still network, never cached as if whole |
+| Range / resumable requests | - | still network, never cached as if whole |
 
 `tf.env.useBrowserCache` is now `false` so the 385 MB Docling build is stored once, not twice.
 
@@ -468,7 +468,7 @@ length, and a reloaded LiteParse run completes in 7.0 s with the models read fro
 **75,504 B front + 188,936 B DSP decoder = 264 KB**, distilled from Kokoro-82M `af_heart`. Its runtime
 (`heartnano_dsp.js`, 32,569 B) is a plain-JS port with a harmonic-plus-noise decoder, so it needs no
 wasm. Synthesising the model card's own first sentence with our pipeline produced **8.61 s of 24 kHz
-audio against the official sample's 8.36 s** — 3% apart, same pitch (f0 median 178 Hz on both). It is
+audio against the official sample's 8.36 s** - 3% apart, same pitch (f0 median 178 Hz on both). It is
 now the recommended default on every device that fits it (264 KB fits everywhere).
 
 **Why someone's own text sounded worse than the demo.** sanoTTS hands the raw string to eSpeak NG.
@@ -485,25 +485,25 @@ URLs and emails literally. `js/tts/en-normalize.js` expands those before phonemi
 ```
 
 **Two more sound fixes from the same comparison.** Chunks are now whole sentences, not cut at 90/240
-characters mid-phrase — every chunk gets sentence-final intonation from the model, so a mid-sentence
+characters mid-phrase - every chunk gets sentence-final intonation from the model, so a mid-sentence
 cut is audible. And the level trim moved from “peak −0.7 dBFS” (a +11 dB lift on nano voices) to a
 −24 dBFS RMS target with a +2.9 dB cap and a soft knee, which keeps int8 quantization noise where the
 model put it instead of lifting it into the formant band. Measured on the DSP voice: peak 0.73,
 RMS 0.089 for a normal sentence, against the reference voices at 0.05–0.08 RMS.
 
-## V.10 Phase 4 — male voice, character, and the rest of the UX pass
+## V.10 Phase 4 - male voice, character, and the rest of the UX pass
 
 **“Every voice is female.”** Correct, and not a selector bug: all four English voices in the sanoTTS
 family (`heart`, `heartnano`, `hfc`, `kristin`) plus `amy` are female teachers. The catalog does have
-male voices in other languages — `kareem` (Arabic), `thorsten` (German), `davefx` (Spanish), `cadu`
-(Portuguese), `mihai` (Romanian), `siwis` (French) — and they are now labelled in the table with a
+male voices in other languages - `kareem` (Arabic), `thorsten` (German), `davefx` (Spanish), `cadu`
+(Portuguese), `mihai` (Romanian), `siwis` (French) - and they are now labelled in the table with a
 **Male / Female** filter; picking Male with English selected says “no English male neural voice in this
 family” instead of leaving an empty list.
 
 For an English male reading the honest option inside one 3.8 MB runtime is a pitch shift, so **Voice
 character** was added: `deep` (0.9×) resamples the chunk down and multiplies the duration knob by the
 same factor, so pitch drops and the rate is unchanged. Measured on `heartnano-dsp`, 3 sentences:
-`natural` 8.61 s / f0 178 Hz, `deep` 8.61 s / f0 160 Hz — 10% lower, same length, no new download.
+`natural` 8.61 s / f0 178 Hz, `deep` 8.61 s / f0 160 Hz - 10% lower, same length, no new download.
 `bright` (1.08×) goes the other way. It is labelled as a DSP shift, not a different speaker, because
 that is what it is: it cannot add a male formant structure the model does not have. Adding a real
 English male voice means another model family (Kokoro's `am_michael`, or a Piper `ryan` build), not a
@@ -515,11 +515,11 @@ control under 24 px); `Male/Female/All` chips join the language chips in the stu
 stays at −24 dBFS RMS so the int8 voices do not buzz; and the listening bar still reports first-audio
 time and RTF so “sounds bad” can be checked against a number.
 
-## V.11 Phase 4 — stop-start speech
+## V.11 Phase 4 - stop-start speech
 
 **“The TTS stops abruptly and then starts again.”** It did, and the cause was in our chunk joins, not
 the models. Each chunk is synthesized independently, and the nano and piperlite runtimes render a
-trailing silence at the end of every utterance — measured on `heartnano-dsp`, a 9.7 s streamed page
+trailing silence at the end of every utterance - measured on `heartnano-dsp`, a 9.7 s streamed page
 carried silences at 0.74–0.96 s, 2.57 s, 6.13 s and 8.43–8.95 s, i.e. **about 0.5 s of dead air per
 chunk** on top of the 90 ms punctuation pause we inserted ourselves. A 13-chunk page therefore had
 ~6.5 s of silence sprinkled inside it: heard as speech stopping, then starting again.
@@ -540,7 +540,7 @@ the file matches what was heard.
 **Slow voices still pause, physically.** A voice measured slower than real time cannot fill a stream:
 chunk N+1 is synthesized while N plays, and when that takes longer than N's audio the page runs dry.
 `synthesize()` now reads the recorded RTF for the chosen voice and, above 0.7×, says so in the status
-line by name (“heart synthesizes at 2.3× real time on this device — sentences will pause between
+line by name (“heart synthesizes at 2.3× real time on this device - sentences will pause between
 chunks; heartnano-dsp is 0.08×”) instead of leaving the gap unexplained. The default is
 `heartnano-dsp` at RTF 0.07, and the studio's **Use the least robotic voice** picks by measured
 character, not by size.

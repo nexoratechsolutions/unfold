@@ -1,7 +1,7 @@
 /* Inference engines.
-   1. browser  — Granite Docling 258M, ONNX in a worker, cached on device
-   2. endpoint — Granite Docling V2 500M / 2B behind any OpenAI-compatible API
-   3. sample   — a pre-computed parse that ships with the page */
+   1. browser  : Granite Docling 258M, ONNX in a worker, cached on device
+   2. endpoint : Granite Docling V2 500M / 2B behind any OpenAI-compatible API
+   3. sample   : a pre-computed parse that ships with the page */
 
 export const BROWSER_MODEL = 'onnx-community/granite-docling-258M-ONNX';
 export const MODEL_MB = { q4: 385, int8: 410, fp16: 610, auto: 385 };
@@ -46,9 +46,10 @@ async function cacheBytes(name) {
     files = keys.length;
     for (const req of keys) {
       const res = await cache.match(req, { ignoreSearch: true });
-      const len = Number(res?.headers.get('content-length')) || 0;
+      if (!res) continue;
+      const len = Number(res.headers.get('x-unfold-bytes')) || Number(res.headers.get('content-length')) || 0;
       if (len) bytes += len;
-      else if (res) bytes += (await res.clone().arrayBuffer()).byteLength;
+      else bytes += (await res.clone().arrayBuffer()).byteLength;
     }
   } catch { /* private mode, no Cache API */ }
   return { files, bytes };
@@ -68,7 +69,7 @@ export async function cacheInfo() {
     bytes = saved;
     files ||= saved ? 1 : 0;
   }
-  return { files, bytes, cached: files > 0 || tts.files > 0, ttsFiles: tts.files, ttsBytes: tts.bytes };
+  return { files, bytes, cached: files > 0, ttsFiles: tts.files, ttsBytes: tts.bytes };
 }
 
 export async function clearCache() {
@@ -159,9 +160,7 @@ export class BrowserEngine {
       return;
     }
     if (msg.type === 'error') {
-      if (this._loadReject) { this._loadReject(new Error(msg.message)); this._loadReject = null; }
-      const job = this.job;
-      if (job) { job.reject(new Error(msg.message)); this.job = null; }
+      this.fail(msg.message);
       return;
     }
     const job = this.job;
@@ -171,9 +170,7 @@ export class BrowserEngine {
   }
 
   fail(message) {
-    const err = new Error(message);
-    if (this._loadReject) { this._loadReject(err); this._loadReject = null; }
-    if (this.job) { this.job.reject(err); this.job = null; }
+    this.dispose(new Error(message));
   }
 
   load() {
@@ -199,8 +196,10 @@ export class BrowserEngine {
     });
   }
 
-  dispose() {
-    this.worker?.postMessage({ type: 'dispose' });
+  dispose(err) {
+    if (this._loadReject) { this._loadReject(err || new Error('The engine was stopped.')); this._loadReject = null; }
+    if (this.job) { this.job.reject(err || new Error('The engine was stopped.')); this.job = null; }
+    try { this.worker?.postMessage({ type: 'dispose' }); } catch {}
     this.worker?.terminate();
     this.worker = null;
     this.ready = false;
@@ -260,11 +259,7 @@ export class LiteparseEngine {
   }
 
   fail(message) {
-    const err = new Error(message);
-    this._loadReject?.(err);
-    this._loadReject = null;
-    this.job?.reject(err);
-    this.job = null;
+    this.dispose(new Error(message));
   }
 
   load() {
@@ -291,8 +286,11 @@ export class LiteparseEngine {
     });
   }
 
-  dispose() {
-    this.worker?.postMessage({ type: 'dispose' });
+  dispose(err) {
+    const e = err || new Error('The engine was stopped.');
+    if (this._loadReject) { this._loadReject(e); this._loadReject = null; }
+    if (this.job) { this.job.reject(e); this.job = null; }
+    try { this.worker?.postMessage({ type: 'dispose' }); } catch {}
     this.worker?.terminate();
     this.worker = null;
     this.ready = false;
@@ -317,7 +315,12 @@ export class UrduOcrEngine {
       if (msg.type === 'error') { this.job?.reject(new Error(msg.message)); this.job = null; return; }
       if (msg.type === 'done' && this.job) { const j = this.job; this.job = null; j.resolve(msg); }
     };
-    this.worker.onerror = (e) => { this.job?.reject(new Error(e.message || 'OCR worker failed')); this.job = null; };
+    this.worker.onerror = (e) => {
+      this.job?.reject(new Error(e.message || 'OCR worker failed'));
+      this.job = null;
+      this.worker?.terminate();
+      this.worker = null;
+    };
   }
 
   async load() { this.spawn(); }
@@ -338,8 +341,9 @@ export class UrduOcrEngine {
     });
   }
 
-  dispose() {
-    this.worker?.postMessage({ type: 'dispose' });
+  dispose(err) {
+    if (this.job) { this.job.reject(err || new Error('The engine was stopped.')); this.job = null; }
+    try { this.worker?.postMessage({ type: 'dispose' }); } catch {}
     this.worker?.terminate();
     this.worker = null;
   }
@@ -382,7 +386,7 @@ export class EndpointEngine {
         },
         body: JSON.stringify(body),
       });
-    } catch (err) {
+    } catch {
       throw new Error(`Could not reach ${url}. Check the URL and that the server allows CORS.`);
     }
     if (!res.ok) {
@@ -397,29 +401,33 @@ export class EndpointEngine {
       return { text, ms: performance.now() - t0, tokens: json.usage?.completion_tokens || 0 };
     }
 
+    if (!res.body) throw new Error('Endpoint returned an empty stream.');
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
     let text = '';
     let tokens = 0;
+    const handle = (line) => {
+      const s = line.trim();
+      if (!s.startsWith('data:')) return;
+      const payload = s.slice(5).trim();
+      if (payload === '[DONE]') return;
+      try {
+        const json = JSON.parse(payload);
+        const piece = json.choices?.[0]?.delta?.content || '';
+        if (piece) { text += piece; tokens++; onDelta?.(piece, tokens); }
+      } catch {}
+    };
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
       const lines = buf.split('\n');
       buf = lines.pop() || '';
-      for (const line of lines) {
-        const s = line.trim();
-        if (!s.startsWith('data:')) continue;
-        const payload = s.slice(5).trim();
-        if (payload === '[DONE]') continue;
-        try {
-          const json = JSON.parse(payload);
-          const piece = json.choices?.[0]?.delta?.content || '';
-          if (piece) { text += piece; tokens++; onDelta?.(piece, tokens); }
-        } catch {}
-      }
+      for (const line of lines) handle(line);
     }
+    buf += dec.decode();
+    if (buf) for (const line of buf.split('\n')) handle(line);
     return { text, ms: performance.now() - t0, tokens };
   }
 }

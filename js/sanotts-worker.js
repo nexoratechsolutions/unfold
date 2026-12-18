@@ -1,16 +1,16 @@
 /* Runs the sanoTTS text→PCM stack off the main thread.
  *
  * Two runtimes, both compiled to WebAssembly and vendored in tts/sanotts/:
- *   piperlite — one generic runtime for the 22.05 kHz Piper voices; shapes
+ *   piperlite : one generic runtime for the 22.05 kHz Piper voices; shapes
  *               come from the voice's own meta.json.
- *   snt_nano  — one module per lineage (English 294k int8 and 2.27M f32);
+ *   snt_nano  : one module per lineage (English 294k int8 and 2.27M f32);
  *               the shapes are baked into the module, so a mismatch is caught
  *               by asking the module for its weight format rather than by
  *               listening for the noise it would otherwise produce.
  *
  * Weight blobs are transferred here ONCE per voice and kept (widened to f32
  * here, not on the main thread). Re-speaking a sentence therefore costs no
- * download, no Cache API read, no structured clone and no f16→f32 pass — the
+ * download, no Cache API read, no structured clone and no f16→f32 pass, the
  * things that used to happen on every utterance. `unload` drops them on
  * request so switching voices on a phone does not keep both resident.
  *
@@ -78,7 +78,7 @@ async function init() {
     const rc = G2P._snt_g2p_init();
     if (rc !== 0) throw new Error(`eSpeak init failed (${rc})`);
     return true;
-  })();
+  })().catch((err) => { g2pReady = null; throw err; });
   return g2pReady;
 }
 
@@ -258,6 +258,31 @@ async function synthPiperlite(text, voice, front, dec, lengthScale) {
 self.onmessage = async ({ data }) => {
   const { id, type } = data;
   try {
+    // These messages must work even when the runtime failed to start.
+    if (type === 'unload') {
+      const removed = data.key ? weights.delete(data.key) : false;
+      if (data.key) dspVoices.delete(data.key);
+      else {
+        weights.clear();
+        nanoModules.clear();
+        dspVoices.clear();
+        trellis = null;
+      }
+      self.postMessage({ id, removed, loaded: [...weights.keys()] });
+      return;
+    }
+    if (type === 'stats') {
+      self.postMessage({ id, loaded: [...weights.keys()], bytes: [...weights.values()].reduce((n, w) => n + w.bytes, 0) });
+      return;
+    }
+    if (type === 'dispose') {
+      weights.clear();
+      nanoModules.clear();
+      dspVoices.clear();
+      trellis = null;
+      self.postMessage({ id, ready: false });
+      return;
+    }
     await init();
     if (type === 'init') {
       self.postMessage({ id, ready: true });
@@ -277,29 +302,6 @@ self.onmessage = async ({ data }) => {
           ? await synthNano(data.text, w.voice, w.front, w.dec)
           : await synthPiperlite(data.text, w.voice, w.front, w.dec, data.lengthScale);
       self.postMessage({ id, ...out }, [out.pcm.buffer]);
-      return;
-    }
-    if (type === 'unload') {
-      const removed = data.key ? weights.delete(data.key) : false;
-      if (!data.key) {
-        weights.clear();
-        nanoModules.clear();
-        dspVoices.clear();
-        trellis = null;
-      }
-      self.postMessage({ id, removed, loaded: [...weights.keys()] });
-      return;
-    }
-    if (type === 'stats') {
-      self.postMessage({ id, loaded: [...weights.keys()], bytes: [...weights.values()].reduce((n, w) => n + w.bytes, 0) });
-      return;
-    }
-    if (type === 'dispose') {
-      weights.clear();
-      nanoModules.clear();
-      dspVoices.clear();
-      trellis = null;
-      self.postMessage({ id, ready: false });
       return;
     }
     throw new Error(`unknown message ${type}`);

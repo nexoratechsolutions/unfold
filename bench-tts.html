@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Unfold — voice benchmark</title>
+<title>Unfold: voice benchmark</title>
 <style>
   body { font: 13px/1.5 ui-monospace, monospace; background: #14120f; color: #eae3d8; padding: 24px; max-width: 1180px; }
   h1 { font-size: 16px; font-weight: 600; }
@@ -20,7 +20,7 @@
 </style>
 </head>
 <body>
-<h1>Unfold — in-browser voice benchmark</h1>
+<h1>Unfold: in-browser voice benchmark</h1>
 <p class="pill" id="device">probing…</p>
 <div class="row">
   <span>Text</span>
@@ -140,7 +140,7 @@ $('#run').addEventListener('click', async () => {
     tr.innerHTML = r.error
       ? `<td>${r.model}</td><td>${r.voice}</td><td colspan="8" class="bad">${r.error}</td>`
       : `<td>${r.model}</td><td>${r.voice}</td><td>${mb(r.bytes)}</td><td>${Math.round(r.fetchMs)}</td>` +
-        `<td>${r.g2pMs == null ? '—' : Math.round(r.g2pMs)}</td><td>${Math.round(r.synthMs)}</td>` +
+        `<td>${r.g2pMs == null ? '–' : Math.round(r.g2pMs)}</td><td>${Math.round(r.synthMs)}</td>` +
         `<td>${r.seconds.toFixed(2)}</td><td>${r.rtf.toFixed(3)}</td><td>${Math.round(r.readyMs)}</td>` +
         `<td>${r.heapDeltaMB == null ? 'n/a' : r.heapDeltaMB.toFixed(1)}</td>`;
     $('#bench tbody').appendChild(tr);
@@ -148,7 +148,7 @@ $('#run').addEventListener('click', async () => {
   }
   $('#table').textContent = benchTable(benchRows);
   $('#save').disabled = false;
-  statusEl.textContent = 'Benchmark done — measured in this tab.';
+  statusEl.textContent = 'Benchmark done. Measured in this tab.';
   $('#run').disabled = false;
 });
 
@@ -270,10 +270,10 @@ $('#stress').addEventListener('click', async () => {
     await stressCancel();
     await stressWorkerCrash();
     await stressSilentFailure();
-    statusEl.textContent = `Stress tests done — ${stressRows.filter((r) => r.ok).length}/${stressRows.length} passed.`;
+    statusEl.textContent = `Stress tests done. ${stressRows.filter((r) => r.ok).length}/${stressRows.length} passed.`;
   } catch (err) {
     log('stress harness error: ' + (err.stack || err.message));
-    statusEl.textContent = 'Stress harness error — see log.';
+    statusEl.textContent = 'Stress harness error. See log.';
   } finally {
     $('#stress').disabled = false;
     $('#save').disabled = false;
@@ -313,7 +313,7 @@ window.__ttsBench = { benchRows, stressRows, get reader() { return reader; } };
     $('#save').disabled = false;
     statusEl.textContent = 'Auto-benchmark done. Run the full benchmark or stress tests above.';
   } else {
-    statusEl.textContent = 'No installed voices yet — install one in the main app, then reload.';
+    statusEl.textContent = 'No installed voices yet. Install one in the main app, then reload.';
   }
 })();
 </script>

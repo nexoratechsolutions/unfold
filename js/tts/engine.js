@@ -84,68 +84,93 @@ export class SanoTtsEngine {
 
     const run = (async () => {
       await this.init();
-      const bases = voice.base ? [voice.base] : voice.mirror !== false ? [VOICE_BASE, VOICE_MIRROR] : [VOICE_BASE];
       const report = (stage, pct, detail = {}) => {
         const p = { stage, pct, key: voice.key, ...detail };
         onProgress?.(p);
         this.onProgress(p);
       };
 
-      // meta.json first: tiny, and its failure names the real problem.
-      let meta = voice.meta || null;
-      let dir = null;
-      if (!meta) {
-        const failures = [];
-        for (const base of bases) {
-          const b = base.endsWith('/') ? base : base + '/';
-          const metaUrl = `${b}voices/${voice.key}/meta.json`;
-          try {
-            const { bytes } = await fetchCached(metaUrl, { signal });
-            meta = JSON.parse(new TextDecoder().decode(bytes));
-            dir = `${b}voices/${voice.key}/`;
-            break;
-          } catch (err) {
-            if (signal?.aborted) throw err;
-            failures.push(`${b}: ${err.message}`);
-          }
-        }
-        if (!meta) throw new Error(`Could not load "${voice.key}" from any host — ${failures.join('; ')}`);
+      let meta;
+      let dir = '';
+      let frontName;
+      let decName;
+      let frontBytes;
+      let decBytes;
+      let fromCache = false;
+
+      // Imported voice packs live in IndexedDB as bytes. They are never fetched
+      // again: the stored payload is the pack, already verified on import.
+      const packed = !!(voice.pack && voice.pack.front != null && voice.pack.dec != null);
+      if (packed) {
+        meta = voice.meta || voice.pack.meta || {};
+        frontName = meta.front || (typeof voice.front === 'string' ? voice.front : 'front.bin');
+        decName = meta.dec || meta.dsp || (typeof voice.dec === 'string' ? voice.dec : 'dec.bin');
+        // Copy out of the stored buffers: transferring detaches the original.
+        frontBytes = new Uint8Array(voice.pack.front).slice();
+        decBytes = new Uint8Array(voice.pack.dec).slice();
+        fromCache = true;
+        report('front', 0.45, { loaded: frontBytes.length, total: frontBytes.length, pct: 1, fromCache: true });
+        report('dec', 1, { loaded: decBytes.length, total: decBytes.length, pct: 1, fromCache: true });
       } else {
-        dir = voice.base || `${VOICE_BASE}voices/${voice.key}/`;
+        const bases = voice.base ? [voice.base] : voice.mirror !== false ? [VOICE_BASE, VOICE_MIRROR] : [VOICE_BASE];
+        // meta.json first: tiny, and its failure names the real problem.
+        if (!voice.meta) {
+          const failures = [];
+          for (const base of bases) {
+            const b = base.endsWith('/') ? base : base + '/';
+            const metaUrl = `${b}voices/${voice.key}/meta.json`;
+            try {
+              const { bytes } = await fetchCached(metaUrl, { signal });
+              meta = JSON.parse(new TextDecoder().decode(bytes));
+              dir = `${b}voices/${voice.key}/`;
+              break;
+            } catch (err) {
+              if (signal?.aborted) throw err;
+              failures.push(`${b}: ${err.message}`);
+            }
+          }
+          if (!meta) throw new Error(`Could not load "${voice.key}" from any host: ${failures.join('; ')}`);
+        } else {
+          meta = voice.meta;
+          dir = voice.base || `${VOICE_BASE}voices/${voice.key}/`;
+        }
+        dir = dir.endsWith('/') ? dir : dir + '/';
+
+        frontName = meta.front || voice.front;
+        // nano_dsp voices ship their decoder as `dsp_decoder_f32.bin` and name it
+        // `dsp` in meta.json; everything else calls it `dec`.
+        decName = meta.dec || meta.dsp || voice.dec;
+        const expectFront = Number(meta.front_bytes ?? voice.frontBytes) || 0;
+        const expectDec = Number(meta.dec_bytes ?? meta.dsp_bytes ?? voice.decBytes) || 0;
+
+        const [frontRes, decRes] = await (parallel
+          ? Promise.all([
+              fetchCached(dir + frontName, {
+                signal, expectedBytes: expectFront || undefined, expectedSha256: meta.front_sha256,
+                onProgress: (p) => report('front', p.pct * 0.45, p),
+              }),
+              fetchCached(dir + decName, {
+                signal, expectedBytes: expectDec || undefined, expectedSha256: meta.dec_sha256 || meta.dsp_sha256,
+                onProgress: (p) => report('dec', 0.45 + p.pct * 0.55, p),
+              }),
+            ])
+          : (async () => {
+              // One connection at a time on phones: two parallel 5 MB fetches
+              // halve the throughput of each other and spike memory.
+              const f = await fetchCached(dir + frontName, {
+                signal, expectedBytes: expectFront || undefined, expectedSha256: meta.front_sha256,
+                onProgress: (p) => report('front', p.pct * 0.45, p),
+              });
+              const d = await fetchCached(dir + decName, {
+                signal, expectedBytes: expectDec || undefined, expectedSha256: meta.dec_sha256 || meta.dsp_sha256,
+                onProgress: (p) => report('dec', 0.45 + p.pct * 0.55, p),
+              });
+              return [f, d];
+            })());
+        frontBytes = frontRes.bytes;
+        decBytes = decRes.bytes;
+        fromCache = frontRes.fromCache && decRes.fromCache;
       }
-      dir = dir.endsWith('/') ? dir : dir + '/';
-
-      const frontName = meta.front || voice.front;
-      // nano_dsp voices ship their decoder as `dsp_decoder_f32.bin` and name it
-      // `dsp` in meta.json; everything else calls it `dec`.
-      const decName = meta.dec || meta.dsp || voice.dec;
-      const expectFront = Number(meta.front_bytes ?? voice.frontBytes) || 0;
-      const expectDec = Number(meta.dec_bytes ?? meta.dsp_bytes ?? voice.decBytes) || 0;
-
-      const [frontRes, decRes] = await (parallel
-        ? Promise.all([
-            fetchCached(dir + frontName, {
-              signal, expectedBytes: expectFront || undefined, expectedSha256: meta.front_sha256,
-              onProgress: (p) => report('front', p.pct * 0.45, p),
-            }),
-            fetchCached(dir + decName, {
-              signal, expectedBytes: expectDec || undefined, expectedSha256: meta.dec_sha256 || meta.dsp_sha256,
-              onProgress: (p) => report('dec', 0.45 + p.pct * 0.55, p),
-            }),
-          ])
-        : (async () => {
-            // One connection at a time on phones: two parallel 5 MB fetches
-            // halve the throughput of each other and spike memory.
-            const f = await fetchCached(dir + frontName, {
-              signal, expectedBytes: expectFront || undefined, expectedSha256: meta.front_sha256,
-              onProgress: (p) => report('front', p.pct * 0.45, p),
-            });
-            const d = await fetchCached(dir + decName, {
-              signal, expectedBytes: expectDec || undefined, expectedSha256: meta.dec_sha256 || meta.dsp_sha256,
-              onProgress: (p) => report('dec', 0.45 + p.pct * 0.55, p),
-            });
-            return [f, d];
-          })());
 
       const descriptor = {
         ...voice,
@@ -158,8 +183,8 @@ export class SanoTtsEngine {
         base: dir,
         front: frontName,
         dec: decName,
-        frontBytes: frontRes.bytes.length,
-        decBytes: decRes.bytes.length,
+        frontBytes: frontBytes.length,
+        decBytes: decBytes.length,
         frontFloats: voice.frontFloats ?? meta.front_dims?.weight_floats ?? 0,
         decFloats: voice.decFloats ?? meta.dec_dims?.weight_floats ?? 0,
         frontMeta: voice.frontMeta ?? meta.front_dims?.meta_bytes ?? 0,
@@ -168,21 +193,22 @@ export class SanoTtsEngine {
         exportName: meta.export_name || voice.exportName,
         lineage: meta.lineage || voice.lineage || voice.key,
       };
+      delete descriptor.pack;
 
       // Hand ownership over: the worker keeps the bytes from here on.
       const out = await this.call({
         type: 'load',
         key: voice.key,
         voice: descriptor,
-        front: frontRes.bytes.buffer,
-        dec: decRes.bytes.buffer,
-      }, [frontRes.bytes.buffer, decRes.bytes.buffer]);
+        front: frontBytes.buffer,
+        dec: decBytes.buffer,
+      }, [frontBytes.buffer, decBytes.buffer]);
 
       descriptor.bytes = out.bytes;
       this.loaded.set(voice.key, descriptor);
       this.lastUsed.set(voice.key, ++this.tick);
       report('done', 1, { bytes: out.bytes, loaded: true });
-      return { bytes: out.bytes, cached: frontRes.fromCache && decRes.fromCache, loaded: true };
+      return { bytes: out.bytes, cached: fromCache, loaded: true };
     })().finally(() => this.loading.delete(voice.key));
 
     this.loading.set(voice.key, run);

@@ -4,7 +4,7 @@
  * Hugging Face file listing for ampixa/sanoTTS, parameter counts from the
  * `front_dims.weight_floats` + `dec_dims.weight_floats` in each voice's own
  * meta.json (checkpoint shapes, not a marketing figure). Per-precision sizes
- * are DERIVED from those float counts — the table says which precision each
+ * are DERIVED from those float counts; the table says which precision each
  * voice actually ships and what that download really weighs.
  *
  * The full text->PCM stack is sanoTTS (github.com/Ampixa/sanoTTS), compiled to
@@ -62,7 +62,7 @@ export const SANOTTS_VOICES = Object.freeze([
   { key: 'heartnano', lang: 'en', langLabel: 'English', quality: 'fastest · most robotic', precision: 'int8', runtime: 'snt_nano', rate: 24000, lengthScale: null, espeak: null, slot: null, front: 'front_q8.bin', dec: 'model_q8.bin', frontBytes: 109296, decBytes: 235936, frontFloats: 0, decFloats: 0, frontMeta: 0, decMeta: 0, module: "snt_nano_heartnano.js", exportName: "SaanoNanoHeartNano", lineage: "en_us_e13b" },
   /* sanotts 0.5.7 heart-nano: 104,215 params distilled from Kokoro-82M
    * `af_heart`, 24 kHz. int8 local-feature front end + harmonic-plus-noise DSP
-   * decoder, 75,504 B + 188,936 B — 264 KB total, and it sounds like a voice
+   * decoder, 75,504 B + 188,936 B, 264 KB total, and it sounds like a voice
    * rather than a vocoder. The 294K int8 `heartnano` above predates it. */
   { key: 'heartnano-dsp', label: 'Heart Nano DSP', lang: 'en', langLabel: 'English', quality: 'realistic · 264 KB', precision: 'int8+f32', runtime: 'nano_dsp', rate: 24000, lengthScale: null, espeak: null, slot: null, front: 'front_q8.bin', dec: 'dsp_decoder_f32.bin', frontBytes: 75504, decBytes: 188936, frontFloats: 0, decFloats: 0, frontMeta: 0, decMeta: 0, module: 'heartnano_dsp.js', exportName: null, lineage: 'en_us_heart_dsp', frontSha: 'a8681189df2e8299800c56179b66d8c274cc6756cee2114492ef9b6898354acb', decSha: 'c453281fb2b408ec93af079e12838fd343857fb41b54397a10e77d1947b2ba15', dsp: true },
   { key: 'hfc', lang: 'en', langLabel: 'English', precision: 'f32', runtime: 'piperlite', rate: 22050, lengthScale: 1.08, espeak: "en-us", slot: 2, front: 'front_f32.bin', dec: 'dec_f32.bin', frontBytes: 3336804, decBytes: 4001700, frontFloats: 834059, decFloats: 1000321, frontMeta: 568, decMeta: 416, module: null, exportName: null, lineage: null },
@@ -87,7 +87,7 @@ export const SANOTTS_VOICES = Object.freeze([
 
 /** Size a voice's weights would take at a given precision.
  *  Derived from the checkpoint's own float count, so it is a real calculation
- *  over real shapes — not a guess — but only the shipped precision is measured. */
+ *  over real shapes, not a guess, but only the shipped precision is measured. */
 export function weightBytesAt(voice, bits) {
   const floats = (voice.frontFloats || 0) + (voice.decFloats || 0);
   if (!floats) return null;

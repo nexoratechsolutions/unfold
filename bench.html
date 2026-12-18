@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Unfold — benchmark</title>
+<title>Unfold: benchmark</title>
 <style>
   body { font: 13px/1.5 ui-monospace, monospace; background: #14120f; color: #eae3d8; padding: 24px; }
   h1 { font-size: 16px; font-weight: 600; }
@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<h1>Granite Docling 258M — in-browser benchmark</h1>
+<h1>Granite Docling 258M: in-browser benchmark</h1>
 <p id="status">starting…</p>
 <table id="out"><thead><tr>
   <th>config</th><th>load s</th><th>pre ms</th><th>tiles</th><th>TTFT s</th><th>tok/s</th><th>tokens</th><th>heap MB</th>
@@ -94,7 +94,7 @@ for (const cfg of CONFIGS) {
   };
   rows.push(row);
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td>${cfg.id}</td><td>${row.loadS ?? '—'}</td><td>${row.preMs}</td><td>${row.tiles}</td><td>${row.ttft ?? '—'}</td><td>${row.tps}</td><td>${row.tokens}</td><td>${row.heap ?? '—'}</td>`;
+  tr.innerHTML = `<td>${cfg.id}</td><td>${row.loadS ?? '–'}</td><td>${row.preMs}</td><td>${row.tiles}</td><td>${row.ttft ?? '–'}</td><td>${row.tps}</td><td>${row.tokens}</td><td>${row.heap ?? '–'}</td>`;
   tbody.appendChild(tr);
   log(cfg.id + ' → ' + JSON.stringify({ ...row, text: msg.text.slice(0, 120) }));
 }

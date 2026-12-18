@@ -5,17 +5,17 @@
  */
 
 import {
-  SANOTTS_VOICES, actualBytes, weightBytesAt, LANGUAGES,
+  SANOTTS_VOICES, actualBytes, LANGUAGES,
 } from './tts/catalog.js';
 import {
-  installedVoices, storageSummary, removeVoice, clearAll, persist, quota,
+  installedVoices, storageSummary, removeVoice, clearAll, persist,
 } from './tts/store.js';
-import { RUNTIME_BYTES, MODELS, modelById, probeDevice, recommendModel, recommendVoice } from './tts/models.js';
+import { RUNTIME_BYTES, MODELS, modelById, recommendModel, recommendVoice } from './tts/models.js';
 import {
   listCustomModels, saveCustomModel, deleteCustomModel,
   listProfiles, saveProfile, deleteProfile,
   listSamples, saveSample, deleteSample,
-  validateVoicePack, inspectOnnx, onnxVerdict, storageUsage,
+  validateVoicePack, inspectOnnx, onnxVerdict,
 } from './tts/custom.js';
 import { benchmarkAll, benchTable } from './tts/bench.js';
 import { perfLabel, allPerf } from './tts/perf.js';
@@ -26,7 +26,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mb1 = (bytes) => (bytes ? (bytes / 1048576).toFixed(1) : '0');
 const kb = (bytes) => (bytes >= 1048576 ? mb1(bytes) + ' MB' : Math.round(bytes / 1024) + ' KB');
-const num = (n) => (n ? n.toLocaleString() : '—');
+const num = (n) => (n ? n.toLocaleString() : '–');
 
 function el(tag, attrs = {}, html = '') {
   const node = document.createElement(tag);
@@ -101,12 +101,6 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     return state.storage.bytes;
   }
 
-  function modelInstalled(modelId) {
-    if (modelId === 'urdu-nano') return true;
-    if (modelId === 'system') return true;
-    return [...state.installed.keys()].length > 0;
-  }
-
   /* ── selects (the two dropdowns by the play button) ──────── */
 
   function populateSelects() {
@@ -132,7 +126,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       : (voices.find((v) => v.id === state.selected.voice)?.lang || langs[0] || 'en');
     ui.langSel.innerHTML = langs
       .map((l) => `<option value="${esc(l)}">${esc(LANGUAGES[l] || voices.find((v) => v.lang === l)?.langLabel || l)}</option>`)
-      .join('') || '<option value="en">—</option>';
+      .join('') || '<option value="en">–</option>';
     ui.langSel.value = current;
     state.lang = current;
     state.selected.lang = current;
@@ -146,7 +140,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     const want = state.selected.model === model ? state.selected.voice : null;
     ui.voiceSel.innerHTML = list.length
       ? list.map((v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${esc(v.langLabel || v.lang)}${v.bytes ? ' · ' + kb(v.bytes) : ''}${v.profileId ? ' ★' : ''}${v.gender ? ' · ' + esc(v.gender) : ''}${v.quality ? ' · ' + esc(v.quality) : ''}</option>`).join('')
-      : '<option value="">No voices — import one</option>';
+      : '<option value="">No voices. Import one.</option>';
     // No saved choice: take the measured recommendation for this device (heart
     // on a 4 GB+ machine, heartnano on a tight phone), not whatever is first.
     const rec = want ? null : (model === 'sanotts' ? recommendVoice(lang, state.device || {}, state.installed) : null);
@@ -209,14 +203,14 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           </div>
           <p class="model-blurb">${esc(m.blurb)}</p>
           <dl class="model-specs">
-            <div><dt>Parameters</dt><dd>${esc(total || '—')}</dd></div>
-            <div><dt>Weights</dt><dd>${bytes ? kb(bytes) + ' installed' : m.weightsBytes ? kb(m.weightsBytes) : 'none — platform'}</dd></div>
+            <div><dt>Parameters</dt><dd>${esc(total || '–')}</dd></div>
+            <div><dt>Weights</dt><dd>${bytes ? kb(bytes) + ' installed' : m.weightsBytes ? kb(m.weightsBytes) : 'none (platform)'}</dd></div>
             <div><dt>Runtime</dt><dd>${m.runtimeBytes ? kb(m.runtimeBytes) : '0 B'}</dd></div>
             <div><dt>Voices</dt><dd>${installedCount} of ${m.voices || voices.length}</dd></div>
             <div><dt>Languages</dt><dd>${esc(langList || 'platform voices')}</dd></div>
             <div><dt>Offline</dt><dd>${m.offline ? 'yes, once cached' : 'no'}</dd></div>
             <div><dt>License</dt><dd>${esc(m.license)}</dd></div>
-            <div><dt>Source</dt><dd>${m.source ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">${esc(m.source.replace(/^https?:\/\//, ''))}</a>` : '—'}</dd></div>
+            <div><dt>Source</dt><dd>${m.source ? `<a href="${esc(m.source)}" target="_blank" rel="noopener">${esc(m.source.replace(/^https?:\/\//, ''))}</a>` : '–'}</dd></div>
           </dl>
           <div class="model-actions">
             ${m.id === 'sanotts' ? `<button class="chip" data-act="install-small" data-model="sanotts" type="button">Install smallest voice</button>
@@ -236,7 +230,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     });
     $('#studioPersist')?.addEventListener('click', async () => {
       const ok = await persist();
-      setStatus(ok ? 'Persistent storage granted — models survive eviction pressure.' : 'The browser declined persistent storage.', ok ? '' : 'err');
+      setStatus(ok ? 'Persistent storage granted. Models survive eviction pressure.' : 'The browser declined persistent storage.', ok ? '' : 'err');
     });
     $('#studioClear')?.addEventListener('click', async () => {
       if (!confirm(`Remove ${mb1(installedBytes())} MB of cached voice weights? They re-download on next use.`)) return;
@@ -259,7 +253,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       <tr data-voice="${esc(v.id)}">
         <td class="vname">${esc(v.name)}${v.profileId ? ' <span class="tag">custom</span>' : ''}</td>
         <td>${esc(v.langLabel || v.lang)}</td>
-        <td>${v.params ? num(v.params) : '—'}</td>
+        <td>${v.params ? num(v.params) : '–'}</td>
         <td>${esc(v.precision)}${v.quality ? `<br><em class="muted">${esc(v.quality)}</em>` : ''}</td>
         <td>${v.bytes ? kb(v.bytes) : '0 B'}</td>
         <td class="vstatus">${status}</td>
@@ -294,7 +288,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           <button class="chip${state.gender === 'male' ? ' on' : ''}" data-gender="male" type="button">Male</button>
           <button class="chip${state.gender === 'female' ? ' on' : ''}" data-gender="female" type="button">Female</button>
         </div>
-        <span class="opt-note">${esc(m?.name || model)} · ${runtime}${model === 'sanotts' ? ' · ' + list.length + ' voices' : ''}${state.gender === 'male' && !list.length ? ' · no English male neural voice in this family — use Voice character “deep”' : ''}</span>
+        <span class="opt-note">${esc(m?.name || model)} · ${runtime}${model === 'sanotts' ? ' · ' + list.length + ' voices' : ''}${state.gender === 'male' && !list.length ? ' · no English male neural voice in this family. Use Voice character “deep”' : ''}</span>
       </div>
       <div class="table-wrap"><table class="compare voices">
         <thead><tr><th>Voice</th><th>Language</th><th>Params</th><th>Precision</th><th>Weights</th><th>Status</th><th></th></tr></thead>
@@ -345,7 +339,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
 
         <section class="mini-card">
           <h3>Import from a URL</h3>
-          <p class="opt-note">A voice directory that serves <code>meta.json</code>, <code>front_*.bin</code> and <code>dec_*.bin</code> with CORS. Nothing is executed — the blobs are data for the vendored runtime.</p>
+          <p class="opt-note">A voice directory that serves <code>meta.json</code>, <code>front_*.bin</code> and <code>dec_*.bin</code> with CORS. Nothing is executed: the blobs are data for the vendored runtime.</p>
           <label class="field">
             <span class="opt-label">Directory URL</span>
             <input class="input" id="packUrl" type="url" placeholder="https://example.com/voices/myvoice/">
@@ -362,7 +356,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
 
         <section class="mini-card">
           <h3>Inspect an ONNX model</h3>
-          <p class="opt-note">Reads the file's real metadata — opset, initializers, parameter count, inputs and outputs — without a runtime. It will not claim the model can speak.</p>
+          <p class="opt-note">Reads the file's real metadata (opset, initializers, parameter count, inputs and outputs) without a runtime. It will not claim the model can speak.</p>
           <label class="field">
             <span class="opt-label">model.onnx</span>
             <input class="input" id="onnxFile" type="file" accept=".onnx">
@@ -398,7 +392,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           <tr>
             <td>${esc(m.name)}</td>
             <td>${esc(m.format || 'voice pack')}</td>
-            <td>${(m.voices || []).map((v) => esc(v.name || v.key)).join(', ') || '—'}</td>
+            <td>${(m.voices || []).map((v) => esc(v.name || v.key)).join(', ') || '–'}</td>
             <td>${kb(m.bytes || 0)}</td>
             <td>${m.runnable ? '<span class="dot ok"></span> runnable' : 'inspect only'}</td>
             <td><button class="chip" data-act="del-model" data-id="${esc(m.id)}" type="button">Delete</button></td>
@@ -412,14 +406,14 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           <tr>
             <td>${esc(p.name)}</td>
             <td>${esc(p.model)} · ${esc(p.voice)}</td>
-            <td>${esc(LANGUAGES[p.lang] || p.lang || '—')}</td>
+            <td>${esc(LANGUAGES[p.lang] || p.lang || '–')}</td>
             <td>${p.lengthScale ? Number(p.lengthScale).toFixed(2) : 'model default'}</td>
             <td>
               <button class="chip" data-act="preview-profile" data-id="${esc(p.id)}" type="button">Preview</button>
               <button class="chip" data-act="edit-profile" data-id="${esc(p.id)}" type="button">Edit</button>
               <button class="chip" data-act="del-profile" data-id="${esc(p.id)}" type="button">Delete</button>
             </td>
-          </tr>`).join('') || '<tr><td colspan="5" class="opt-note">No custom voices yet — pick a voice and “Make voice”.</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="5" class="opt-note">No custom voices yet. Pick a voice and “Make voice”.</td></tr>'}</tbody>
       </table></div>
 
       <h3 class="studio-h">Saved samples</h3>
@@ -428,8 +422,8 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         <tbody>${samples.map((s) => `
           <tr>
             <td>${esc(s.name)}</td>
-            <td>${s.seconds ? s.seconds.toFixed(1) + ' s' : '—'}</td>
-            <td>${s.sampleRate ? Math.round(s.sampleRate) + ' Hz' : '—'}</td>
+            <td>${s.seconds ? s.seconds.toFixed(1) + ' s' : '–'}</td>
+            <td>${s.sampleRate ? Math.round(s.sampleRate) + ' Hz' : '–'}</td>
             <td>${s.usable ? 'usable for cloning' : 'waiting for a cloning model'}</td>
             <td><button class="chip" data-act="del-sample" data-id="${esc(s.id)}" type="button">Delete</button></td>
           </tr>`).join('') || '<tr><td colspan="5" class="opt-note">No samples stored.</td></tr>'}</tbody>
@@ -503,7 +497,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         await load();
         render();
         setStatus('Voice pack added.');
-        packOut($('#packOut'), warnings.length ? 'Added — ' + warnings.join(' · ') : 'Added.', warnings.length ? '' : 'ok');
+        packOut($('#packOut'), warnings.length ? 'Added: ' + warnings.join(' · ') : 'Added.', warnings.length ? '' : 'ok');
       } catch (err) {
         packOut(out, err.message, 'err');
       }
@@ -530,7 +524,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         await load();
         render();
         setStatus('Voice pack imported from URL.');
-        packOut($('#packUrlOut'), warnings.length ? 'Added — ' + warnings.join(' · ') : 'Added.', warnings.length ? '' : 'ok');
+        packOut($('#packUrlOut'), warnings.length ? 'Added: ' + warnings.join(' · ') : 'Added.', warnings.length ? '' : 'ok');
       } catch (err) {
         packOut(out, err.message, 'err');
       }
@@ -551,7 +545,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           format: 'ONNX',
           architecture: (info.ops || []).slice(0, 4).join('+') || 'graph',
           params: info.params,
-          quantization: '—',
+          quantization: '–',
           bytes: bytes.length,
           languages: [],
           license: 'user-supplied',
@@ -589,17 +583,18 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       if (!navigator.mediaDevices?.getUserMedia) { packOut(out, 'This browser has no microphone API.', 'err'); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        rec = new MediaRecorder(stream);
+        const recorder = new MediaRecorder(stream);
+        rec = recorder;
         chunks = [];
-        rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-        rec.onstop = async () => {
+        recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        recorder.onstop = async () => {
           stream.getTracks().forEach((t) => t.stop());
-          await storeSample(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), 'Recording');
+          await storeSample(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'Recording');
         };
-        rec.start();
+        recorder.start();
         $('#sampleRec', pane).hidden = true;
         $('#sampleStop', pane).hidden = false;
-        packOut(out, 'Recording — read one sentence, 5–30 seconds.');
+        packOut(out, 'Recording. Read one sentence, 5–30 seconds.');
       } catch (err) {
         packOut(out, err.message, 'err');
       }
@@ -613,17 +608,19 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
 
     $('#sampleFile', pane)?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
+      e.target.value = '';
       if (f) await storeSample(f, f.name.replace(/\.[a-z0-9]+$/i, ''));
     });
 
     async function storeSample(blob, name) {
       if (!$('#samplePermit', pane)?.checked) {
-        packOut(out, 'Tick the permission box first — samples are voice data.', 'err');
+        packOut(out, 'Tick the permission box first. Samples are voice data.', 'err');
         return;
       }
+      let ctx = null;
       try {
         const buf = await blob.arrayBuffer();
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
         const audio = await ctx.decodeAudioData(buf.slice(0));
         const seconds = audio.duration;
         const rate = audio.sampleRate;
@@ -639,6 +636,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         }
         const rms = Math.sqrt(sum / Math.ceil(data.length / 8));
         await ctx.close();
+        ctx = null;
         const problems = [];
         if (seconds < 3) problems.push('shorter than 3 s');
         if (peak < 0.05) problems.push('too quiet');
@@ -654,9 +652,11 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         render();
         packOut($('#sampleOut'), problems.length
           ? `Stored, but not usable: ${problems.join(', ')}.`
-          : `Stored — ${seconds.toFixed(1)} s at ${Math.round(rate)} Hz, peak ${peak.toFixed(2)}.`, problems.length ? 'err' : 'ok');
+          : `Stored: ${seconds.toFixed(1)} s at ${Math.round(rate)} Hz, peak ${peak.toFixed(2)}.`, problems.length ? 'err' : 'ok');
       } catch (err) {
         packOut(out, 'Could not decode that audio: ' + err.message, 'err');
+      } finally {
+        if (ctx) { try { await ctx.close(); } catch {} }
       }
     }
   }
@@ -694,7 +694,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         <span class="opt-note" id="benchOut"></span>
       </div>
       <div id="benchResults"></div>
-      <p class="sheet-note">RTF = synthesis time ÷ audio duration; below 1.0 is faster than real time. “Ready” is call start to first PCM sample — playback starts right after. Heap is a JS-heap reading, marked n/a where the browser does not expose it.</p>`;
+      <p class="sheet-note">RTF = synthesis time ÷ audio duration; below 1.0 is faster than real time. “Ready” is call start to first PCM sample. Playback starts right after. Heap is a JS-heap reading, marked n/a where the browser does not expose it.</p>`;
     wireBench();
   }
 
@@ -702,12 +702,13 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     const pane = ui.panes.bench;
     $('#benchRun', pane)?.addEventListener('click', async () => {
       const text = $('#benchText', pane).value.trim();
+      const out = $('#benchOut', pane);
+      if (!text) { out.textContent = 'Enter some text first.'; return; }
       const picks = $$('#benchPick input:checked', pane).map((i) => {
         const [model, voice] = i.value.split('::');
         return { model, voice };
       });
-      if (!picks.length) { $('#benchOut', pane).textContent = 'Pick at least one voice.'; return; }
-      const out = $('#benchOut', pane);
+      if (!picks.length) { out.textContent = 'Pick at least one voice.'; return; }
       $('#benchRun', pane).disabled = true;
       try {
         state.bench = await benchmarkAll(reader, {
@@ -715,7 +716,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           onProgress: (p) => { out.textContent = `Running ${p.index + 1}/${p.total} · ${p.voice}…`; },
         });
         renderBenchResults(pane);
-        out.textContent = 'Done — measured in this tab.';
+        out.textContent = 'Done. Measured in this tab.';
         $('#benchCopy', pane).hidden = false;
         $('#benchJson', pane).hidden = false;
       } catch (err) {
@@ -744,10 +745,10 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
           <td>${esc(r.voice)}</td>
           <td>${(r.bytes / 1048576).toFixed(2)}</td>
           <td>${Math.round(r.fetchMs)}${r.cached ? ' <em>cached</em>' : ''}</td>
-          <td>${r.g2pMs == null ? '—' : Math.round(r.g2pMs)}</td>
+          <td>${r.g2pMs == null ? '–' : Math.round(r.g2pMs)}</td>
           <td>${Math.round(r.synthMs || 0)}</td>
-          <td>${r.seconds ? r.seconds.toFixed(2) : '—'}</td>
-          <td>${r.rtf ? r.rtf.toFixed(3) : '—'}</td>
+          <td>${r.seconds ? r.seconds.toFixed(2) : '–'}</td>
+          <td>${r.rtf ? r.rtf.toFixed(3) : '–'}</td>
           <td>${Math.round(r.readyMs || 0)}</td>
           <td>${r.heapDeltaMB == null ? 'n/a' : r.heapDeltaMB.toFixed(1)}</td>
         </tr>`)).join('');
@@ -776,7 +777,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       });
       await load();
       render();
-      setStatus(`${voice} is installed — it works offline now.`);
+      setStatus(`${voice} is installed. It works offline now.`);
     } catch (err) {
       if (err.name === 'AbortError') setStatus('Download cancelled. Nothing half-written was kept.');
       else setStatus(err.message || 'Download failed.', 'err');
@@ -803,11 +804,18 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     return 'en';
   }
 
+  function parseScale(raw) {
+    if (raw === null) return undefined;
+    const v = Number(raw);
+    return raw.trim() !== '' && Number.isFinite(v) && v > 0 ? v : null;
+  }
+
   function makeProfile(model, voice) {
     const name = prompt('Name this voice:', `${voice} (mine)`);
     if (!name) return;
-    const speed = prompt('Speaking rate (1 = the model default, larger is slower):', '1.0');
-    const lengthScale = Number(speed);
+    const raw = prompt('Speaking rate (1 = the model default, larger is slower):', '1.0');
+    if (raw === null) return;
+    const lengthScale = parseScale(raw);
     const base = reader.voices(model).find((v) => v.id === voice);
     saveProfile({
       id: `vp-${Date.now().toString(36)}`,
@@ -816,7 +824,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       voice,
       lang: base?.lang || 'en',
       langLabel: base?.langLabel || base?.lang || '',
-      lengthScale: Number.isFinite(lengthScale) ? lengthScale : null,
+      lengthScale: lengthScale ?? null,
     }).then(async () => {
       await load();
       render();
@@ -841,10 +849,15 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     if (tab) state.tab = tab;
     if (!ui.sheet.open) ui.sheet.showModal();
     ui.sheet.dataset.state = 'loading';
-    await load();
-    populateSelects();
-    render();
-    delete ui.sheet.dataset.state;
+    try {
+      await load();
+      populateSelects();
+      render();
+    } catch (err) {
+      setStatus(err?.message || 'Could not open the voice studio.', 'err');
+    } finally {
+      delete ui.sheet.dataset.state;
+    }
   }
 
   ui.tabs.addEventListener('click', (e) => {
@@ -868,10 +881,10 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     else if (act === 'install') await install(btn.dataset.model, btn.dataset.voice, btn);
     else if (act === 'unload') {
       await reader.unload(btn.dataset.model, btn.dataset.voice);
-      setStatus('Voice unloaded from memory — its cached files are still on disk.');
+      setStatus('Voice unloaded from memory. Its cached files are still on disk.');
     }
     else if (act === 'install-small') await install('sanotts', 'heartnano-dsp', btn);
-    else if (act === 'builtin') setStatus('Nano Urdu ships with the app — no download.');
+    else if (act === 'builtin') setStatus('Nano Urdu ships with the app. No download.');
     else if (act === 'best-voice') {
       const lang = state.selected.lang || 'en';
       const pool = reader.voices(state.selected.model || 'sanotts').filter((v) => v.lang === lang);
@@ -889,7 +902,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
         onVoiceChanged?.(state.selected);
         setStatus(`Voice: ${best.name} · ${best.quality || best.precision}.`);
         render();
-      } else setStatus('No alternative voice for this language — try another model.', 'err');
+      } else setStatus('No alternative voice for this language. Try another model.', 'err');
     }
     else if (act === 'preview') await preview({ model: btn.dataset.model, voice: btn.dataset.voice });
     else if (act === 'preview-profile') {
@@ -902,7 +915,9 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       const name = prompt('Voice name:', p.name);
       if (!name) return;
       const speed = prompt('Speaking rate (1 = default, larger is slower):', String(p.lengthScale ?? 1));
-      await saveProfile({ ...p, name, lengthScale: Number.isFinite(Number(speed)) ? Number(speed) : p.lengthScale });
+      if (speed === null) return;
+      const next = parseScale(speed);
+      await saveProfile({ ...p, name, lengthScale: next === undefined ? p.lengthScale : next });
       await load(); render(); populateSelects(); setStatus('Voice profile updated.');
     } else if (act === 'remove') {
       const voice = SANOTTS_VOICES.find((v) => v.key === btn.dataset.voice);
@@ -948,7 +963,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       ui.langSel.value = v.lang;
     }
     if (/robotic/.test(v?.quality || '')) {
-      setStatus(`${v.name} is the int8 voice — the fastest and the most robotic. Try “Use the least robotic voice” in the studio.`);
+      setStatus(`${v.name} is the int8 voice: the fastest and the most robotic. Try “Use the least robotic voice” in the studio.`);
     }
     onVoiceChanged?.(state.selected);
   });
@@ -986,7 +1001,6 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       state.installed = await installedVoices(SANOTTS_VOICES);
       state.storage = await storageSummary();
     },
-    get selection() { return state.selected; },
   };
 }
 

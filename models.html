@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Unfold models — OCR engines, 28 neural voices, real sizes and licenses</title>
+<title>Unfold models: OCR engines, 28 neural voices, real sizes and licenses</title>
 <meta name="description" content="What runs inside Unfold: LiteParse OCRia Nano and Granite Docling OCR, 28 sanoTTS voices in 16 languages including Urdu, with measured parameter counts, download sizes, licenses and browser runtimes.">
 <link rel="canonical" href="https://nexoratechsolutions.github.io/unfold/models.html">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -13,15 +13,18 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Unfold">
 <meta property="og:url" content="https://nexoratechsolutions.github.io/unfold/models.html">
-<meta property="og:title" content="Unfold models — OCR engines and 28 neural voices, by the numbers">
+<meta property="og:title" content="Unfold models: OCR engines and 28 neural voices, by the numbers">
 <meta property="og:description" content="Real parameter counts, download sizes, runtimes and licenses for every OCR engine and voice in Unfold. No invented specifications.">
 <meta property="og:image" content="https://nexoratechsolutions.github.io/unfold/assets/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Unfold models: OCR engines and neural voices, by the numbers">
+<meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Unfold models — by the numbers">
+<meta name="twitter:title" content="Unfold models: by the numbers">
 <meta name="twitter:description" content="OCR engines, 28 neural voices in 16 languages, measured sizes and licenses. Everything runs in the browser.">
 <meta name="twitter:image" content="https://nexoratechsolutions.github.io/unfold/assets/social-card.png">
+<meta name="twitter:image:alt" content="Unfold models: OCR engines and neural voices, by the numbers">
 <link rel="stylesheet" href="css/app.css">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -155,7 +158,7 @@
   <p>Plus the Urdu voice: <strong>443,402 parameters</strong>, int8, 24 kHz, 1.6 MB of WASM plus weights, measured at RTF ≈ 0.07 on a two-core CPU. It speaks Urdu script only; English text routes to another voice automatically.</p>
 
   <h2>Measured speed on a low-end machine</h2>
-  <p>Headless Chromium, 2 cores, 8 GB, no WebGPU, serving the repository locally. RTF is synthesis time divided by audio duration; below 1.0 is faster than real time. Your phone will differ — the voice studio measures and remembers your own numbers.</p>
+  <p>Headless Chromium, 2 cores, 8 GB, no WebGPU, serving the repository locally. RTF is synthesis time divided by audio duration; below 1.0 is faster than real time. Your phone will differ; the voice studio measures and remembers your own numbers.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Voice</th><th>Params</th><th>Weights</th><th>RTF</th><th>Time to first audio</th></tr></thead>
     <tbody>
@@ -170,14 +173,14 @@
 
 
   <h2>Reading, library and assistant</h2>
-  <p>Unfold is not only OCR. Every parse is saved to a local document library, with its reading position, bookmarks and notes, in IndexedDB on your device. The library searches across extracted text, sorts by collection, and exports or imports as one JSON file — no account, no sync, no cloud.</p>
+  <p>Unfold is not only OCR. Every parse is saved to a local document library, with its reading position, bookmarks and notes, in IndexedDB on your device. The library searches across extracted text, sorts by collection, and exports or imports as one JSON file, with no account, no sync and no cloud.</p>
   <p>The reading assistant is extractive: it ranks the page's own sentences (term frequency, position, structure), builds an outline from recovered headings, extracts dates, money, names and numbers, finds stated definitions, and answers questions by retrieving the sentences that contain the query terms. It quotes the document instead of generating prose. If the answer is not on the page, it says so.</p>
   <p>Reading itself has word-level block highlighting synchronized with speech, a remembered position per document, bookmarks, focus mode, adjustable type size, line height, letter spacing and column width, a dyslexia-friendly spacing mode, a high-contrast mode, and an offline pronunciation dictionary applied as whole-word substitutions before phonemization.</p>
   <p>If a voice sounds robotic, it is usually the int8 one: <code>heartnano</code> is 294K parameters and 345 KB, <code>heart</code> is 2.27M parameters and 9.1 MB of f32 weights. Unfold defaults to <code>heart</code> on any device with 4 GB and labels every voice with its measured character. Speed is a real control (0.85×–1.3×); piperlite voices change duration natively, the nano voices shift pitch, and the picker says so.</p>
   <p>Mixed-language pages are routed sentence by sentence: Arabic-script runs go to the Urdu voice and Latin runs to the selected English voice, so a bilingual page is not read entirely in the wrong language.</p>
 
   <h2>Custom voice packs</h2>
-  <p>Unfold can import a voice pack in the sanoTTS/piperlite format: a <code>meta.json</code> describing architecture, precision, sample rate and the eSpeak voice, plus a front blob and a decoder blob. Every declared size and <code>sha256</code> is checked against the bytes before the pack is accepted; a truncated or mismatched pack is rejected with the reason. Packs live in IndexedDB and run on the same vendored runtime — no downloaded code is executed.</p>
+  <p>Unfold can import a voice pack in the sanoTTS/piperlite format: a <code>meta.json</code> describing architecture, precision, sample rate and the eSpeak voice, plus a front blob and a decoder blob. Every declared size and <code>sha256</code> is checked against the bytes before the pack is accepted; a truncated or mismatched pack is rejected with the reason. Packs live in IndexedDB and run on the same vendored runtime; no downloaded code is executed.</p>
   <p>An arbitrary ONNX file is different. The studio reads it (IR version, opset, initializers, parameter count, inputs and outputs) and tells you what it would need: an ONNX Runtime Web build, the text frontend the graph was trained with, and a vocoder when the outputs are not audio. It does not pretend such a file can speak.</p>
 
   <h2>Privacy and offline</h2>
@@ -188,13 +191,17 @@
     <h3>Do the models run offline?</h3>
     <p>Yes, after the first download. Weights are stored in the browser Cache API and reused with no network.</p>
     <h3>Is any text or image uploaded?</h3>
-    <p>No. Only model and application files are fetched, and only the optional endpoint engine sends a page anywhere — to your own server.</p>
+    <p>No. Only model and application files are fetched, and only the optional endpoint engine sends a page anywhere, to your own server.</p>
     <h3>Which model does Urdu use?</h3>
     <p>Speech: a 443,402-parameter neural voice at 24 kHz (1.6 MB). OCR: Tesseract with the <code>urd</code> traineddata, because Nastaliq is hard for small recognisers.</p>
     <h3>Can I add my own voice?</h3>
-    <p>Yes — import a sanoTTS/piperlite voice pack in the voice studio. It is verified, stored locally and reused offline.</p>
+    <p>Yes. Import a sanoTTS/piperlite voice pack in the voice studio. It is verified, stored locally and reused offline.</p>
     <h3>How much memory does it need?</h3>
     <p>337 KB for the smallest voice, 54 MB for LiteParse OCR, 385 MB for Granite Docling 258M. Only one voice is kept in memory on phones.</p>
+    <h3>Where are my documents stored?</h3>
+    <p>In IndexedDB on your device. Unfold never uploads them. The library supports search, collections, bookmarks, notes, reading positions and export/import as a single JSON file. Clearing site data removes them.</p>
+    <h3>Can it summarize or answer questions offline?</h3>
+    <p>Yes, extractively. The assistant ranks and quotes the page's own sentences and answers by retrieval; it does not generate new prose. That works fully offline and on a phone, and it refuses to answer when the document does not contain the answer.</p>
   </div>
 
   <p class="meta">Licenses: Unfold MIT · sanoTTS runtime and voices GPL-3.0 · eSpeak NG GPL-3.0 · Urdu voice CC BY-NC 4.0 · Granite Docling and LiteParse Apache-2.0. Full list in <a href="https://github.com/nexoratechsolutions/unfold/blob/main/LICENSES.md">LICENSES.md</a>.</p>

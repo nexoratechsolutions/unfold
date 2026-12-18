@@ -476,9 +476,14 @@ export class Reader {
       parts.push(withGap);
     }
     const total = parts.reduce((n, p) => n + p.length, 0);
-    const pcm = new Float32Array(total);
-    let offset = 0;
-    for (const p of parts) { pcm.set(p, offset); offset += p.length; }
+    let pcm;
+    if (parts.length === 1) {
+      pcm = parts[0];
+    } else {
+      pcm = new Float32Array(total);
+      let offset = 0;
+      for (const p of parts) { pcm.set(p, offset); offset += p.length; }
+    }
     const seconds = total / sr;
     const rtf = seconds ? (synthMs / 1000) / seconds : 0;
     recordPerf({ model: target.model, voice: target.voiceId, rtf, ttfaMs: now() - t0, synthMs, seconds, bytes, cached: true });
@@ -506,9 +511,13 @@ export class Reader {
     if (run) {
       run.stop = true;
       if (run.watchdog) clearInterval(run.watchdog);
+      if (run.unblock) { try { this.ctx?.removeEventListener('statechange', run.unblock); } catch {} run.unblock = null; }
       for (const src of run.sources) { try { src.stop(); src.disconnect(); } catch {} }
       run.sources.length = 0;
       run.parts = null;
+      const first = run.onFirst;
+      run.onFirst = null;
+      if (first) first();
       this.run = null;
     }
     this.disarmGesture();
@@ -598,7 +607,13 @@ export class Reader {
     this.paused = false;
     if (blocked) {
       this.onState({ playing: true, blocked: true, warning: 'Audio needs one tap on the page. Tap Play again or press space.' });
-      const clear = () => { if (ctx.state === 'running') { ctx.removeEventListener('statechange', clear); this.onState({ playing: this.playing, resumed: true }); } };
+      const clear = () => {
+        if (ctx.state !== 'running') return;
+        ctx.removeEventListener('statechange', clear);
+        if (run.unblock === clear) run.unblock = null;
+        this.onState({ playing: this.playing, resumed: true });
+      };
+      run.unblock = clear;
       ctx.addEventListener('statechange', clear);
     } else if (switchedFrom) {
       const rtf = Number(perfFor('sanotts', switchedFrom)?.rtf) || 0;
@@ -619,6 +634,10 @@ export class Reader {
       if (now() - run.lastAt > 120000) {
         clearInterval(run.watchdog);
         run.stop = true;
+        if (this.run === run) this.run = null;
+        const done = run.onFirst;
+        run.onFirst = null;
+        if (done) done();
         this.playing = false;
         this.paused = false;
         this.onState({ playing: false, error: 'Speech stalled for two minutes and was stopped. Try a faster voice.' });
@@ -628,12 +647,20 @@ export class Reader {
     const first = new Promise((resolve) => { run.onFirst = resolve; });
     this.playRun(run).catch((err) => {
       if (run.watchdog) clearInterval(run.watchdog);
+      const done = run.onFirst;
+      run.onFirst = null;
+      if (done) done();
       if (run.stop) return;
       run.stop = true;
+      if (this.run === run) this.run = null;
       this.playing = false;
+      this.paused = false;
       this.onState({ playing: false, error: err.message || String(err) });
     });
-    await Promise.race([first, sleep(15000)]);
+    let lateTimer;
+    const late = new Promise((resolve) => { lateTimer = setTimeout(resolve, 15000); });
+    await Promise.race([first, late]);
+    clearTimeout(lateTimer);
     return { streamed: true, sentences: sentences.length, model: target.model, voice: target.voiceId };
   }
 
@@ -714,6 +741,7 @@ export class Reader {
       if (prepared.error) {
         // One failed sentence should not kill the whole page: try the next.
         run.errors = (run.errors || 0) + 1;
+        run.lastError = prepared.error;
         this.onState({ playing: true, warning: `Sentence ${i + 1} failed: ${prepared.error.message}` });
         if (run.errors > 2) throw prepared.error;
         continue;
@@ -813,6 +841,13 @@ export class Reader {
       if (run.stalled || run.stop) return;
     }
 
+    // If every sentence failed, nothing was scheduled: report the error
+    // instead of waiting on an audio clock that never advances.
+    if (run.firstAt == null) {
+      if (run.watchdog) clearInterval(run.watchdog);
+      if (run.errors) throw run.lastError || new Error('No sentence could be read.');
+      return;
+    }
     await this.until(ctx, nextAt, run);
     if (run.watchdog) clearInterval(run.watchdog);
     if (run.stop || run.stalled) return;
@@ -829,14 +864,26 @@ export class Reader {
    *  checks the context, asks it to resume, and gives up on wall time if the
    *  audio clock has not moved. */
   async until(ctx, t, run) {
-    const wallStart = now();
     let lastAudio = ctx.currentTime;
+    let lastMove = now();
     while (!run.stop) {
       const left = t - ctx.currentTime;
       if (left <= 0) return;
-      if (ctx.state !== 'running') { try { await ctx.resume(); } catch {} }
-      if (ctx.currentTime === lastAudio && now() - wallStart > 4000) {
-        // Four seconds of wall time with no audio clock movement: paused.
+      // A pause from the user is not a stalled clock. Wait quietly and reset
+      // the stall timer when playback resumes.
+      if (this.paused && !run.stalled) {
+        lastMove = now();
+        await sleep(120);
+        continue;
+      }
+      // Ask, but never await the resume: without a gesture its promise can
+      // stay pending forever, which would hide a real stall behind it.
+      if (ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch {} }
+      if (ctx.currentTime !== lastAudio) {
+        lastAudio = ctx.currentTime;
+        lastMove = now();
+      } else if (now() - lastMove > 4000) {
+        // Four seconds of wall time with no audio clock movement: stalled.
         run.stalled = true;
         if (run.watchdog) clearInterval(run.watchdog);
         this.playing = false;
@@ -847,7 +894,6 @@ export class Reader {
         });
         return;
       }
-      if (ctx.currentTime !== lastAudio) lastAudio = ctx.currentTime;
       await sleep(Math.min(120, Math.max(20, left * 1000)));
     }
   }

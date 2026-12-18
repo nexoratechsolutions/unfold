@@ -975,7 +975,7 @@ el.voicePaneClose.addEventListener('click', () => el.voicePane.close());
 el.voiceMore.addEventListener('click', () => { el.voicePane.close(); studio?.open('voices'); });
 el.voicePane.addEventListener('click', (e) => { if (e.target === el.voicePane) el.voicePane.close(); });
 setTimeout(voiceLabel, 400);
-el.libraryBtn.addEventListener('click', () => library.open());
+el.libraryBtn.addEventListener('click', () => library.open().catch((err) => setStatus(err?.message || 'Could not open the library.', 'err')));
 el.assistantBtn.addEventListener('click', () => assistant.open('summary'));
 el.readBtn.addEventListener('click', () => reading.open());
 el.markBtn.addEventListener('click', async () => {

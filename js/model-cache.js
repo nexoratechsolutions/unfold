@@ -111,8 +111,18 @@ export async function modelCacheInfo(cacheName = MODEL_CACHE) {
       const res = await cache.match(req, { ignoreSearch: true });
       if (!res) continue;
       const len = Number(res.headers.get('x-unfold-bytes')) || Number(res.headers.get('content-length')) || 0;
-      if (len) bytes += len;
-      else bytes += (await res.clone().arrayBuffer()).byteLength;
+      if (len) { bytes += len; continue; }
+      // Stream-count entries saved before the size header existed, without
+      // pulling a huge model into the heap at once.
+      try {
+        const reader = res.clone().body?.getReader();
+        if (!reader) continue;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          bytes += value?.byteLength || 0;
+        }
+      } catch { /* unreadable entry */ }
     }
   } catch { /* private mode */ }
   return { files, bytes };

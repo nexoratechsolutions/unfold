@@ -25,7 +25,7 @@ export function openDb() {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('IndexedDB unavailable'));
+    req.onerror = () => { dbPromise = null; reject(req.error || new Error('IndexedDB unavailable')); };
   });
   return dbPromise;
 }

@@ -54,7 +54,7 @@
 import { Reader } from './js/speak.js';
 import { SANOTTS_VOICES } from './js/tts/catalog.js';
 import { allPerf } from './js/tts/perf.js';
-import { benchmarkVoice, benchTable } from './js/tts/bench.js';
+import { benchmarkVoice, benchTable, benchTextFor } from './js/tts/bench.js';
 import {
   installedVoices, storageSummary, clearAll,
 } from './js/tts/store.js';
@@ -124,32 +124,39 @@ async function checkOffline() {
 
 $('#run').addEventListener('click', async () => {
   $('#run').disabled = true;
-  await refreshInstalled();
-  const text = $('#text').value.trim();
-  const repeats = Math.max(1, Math.min(10, Number($('#repeats').value) || 3));
-  const picks = [...installed.keys()].map((k) => ({ model: 'sanotts', voice: k }));
-  picks.push({ model: 'urdu-nano', voice: 'urdu-nano' });
-  if (!picks.length) { statusEl.textContent = 'Install a voice first (see the main app).'; $('#run').disabled = false; return; }
-  $('#bench tbody').innerHTML = '';
-  benchRows.length = 0;
-  for (const [i, p] of picks.entries()) {
-    statusEl.textContent = `benchmarking ${p.voice} (${i + 1}/${picks.length})…`;
-    const r = await benchmarkVoice(reader, { ...p, text, repeats });
-    benchRows.push(r);
-    const tr = document.createElement('tr');
-    tr.innerHTML = r.error
-      ? `<td>${r.model}</td><td>${r.voice}</td><td colspan="8" class="bad">${r.error}</td>`
-      : `<td>${r.model}</td><td>${r.voice}</td><td>${mb(r.bytes)}</td><td>${Math.round(r.fetchMs)}</td>` +
-        `<td>${r.g2pMs == null ? '–' : Math.round(r.g2pMs)}</td><td>${Math.round(r.synthMs)}</td>` +
-        `<td>${r.seconds.toFixed(2)}</td><td>${r.rtf.toFixed(3)}</td><td>${Math.round(r.readyMs)}</td>` +
-        `<td>${r.heapDeltaMB == null ? 'n/a' : r.heapDeltaMB.toFixed(1)}</td>`;
-    $('#bench tbody').appendChild(tr);
-    log(`${p.voice}: ready ${Math.round(r.readyMs)} ms, RTF ${r.rtf.toFixed(3)}, ${mb(r.bytes)} MB`);
+  try {
+    await refreshInstalled();
+    const text = $('#text').value.trim();
+    const repeats = Math.max(1, Math.min(10, Number($('#repeats').value) || 3));
+    const picks = [...installed.keys()].map((k) => ({ model: 'sanotts', voice: k }));
+    picks.push({ model: 'urdu-nano', voice: 'urdu-nano' });
+    $('#bench tbody').innerHTML = '';
+    benchRows.length = 0;
+    for (const [i, p] of picks.entries()) {
+      const voiceText = benchTextFor(p.model, text);
+      statusEl.textContent = `benchmarking ${p.voice} (${i + 1}/${picks.length})…`;
+      const r = await benchmarkVoice(reader, { ...p, text: voiceText, repeats });
+      benchRows.push(r);
+      const tr = document.createElement('tr');
+      tr.innerHTML = r.error
+        ? `<td>${r.model}</td><td>${r.voice}</td><td colspan="8" class="bad">${r.error}</td>`
+        : `<td>${r.model}</td><td>${r.voice}</td><td>${mb(r.bytes)}</td><td>${Math.round(r.fetchMs || 0)}</td>` +
+          `<td>${r.g2pMs == null ? '–' : Math.round(r.g2pMs)}</td><td>${r.synthMs == null ? '–' : Math.round(r.synthMs)}</td>` +
+          `<td>${r.seconds == null ? '–' : r.seconds.toFixed(2)}</td><td>${r.rtf == null ? '–' : r.rtf.toFixed(3)}</td><td>${Math.round(r.readyMs || 0)}</td>` +
+          `<td>${r.heapDeltaMB == null ? 'n/a' : r.heapDeltaMB.toFixed(1)}</td>`;
+      $('#bench tbody').appendChild(tr);
+      if (r.error) log(`${p.voice}: error: ${r.error}`);
+      else log(`${p.voice}: ready ${Math.round(r.readyMs || 0)} ms, RTF ${r.rtf == null ? '–' : r.rtf.toFixed(3)}, ${mb(r.bytes)} MB`);
+    }
+    $('#table').textContent = benchTable(benchRows);
+    $('#save').disabled = false;
+    statusEl.textContent = 'Benchmark done. Measured in this tab.';
+  } catch (err) {
+    log('benchmark error: ' + (err.stack || err.message));
+    statusEl.textContent = 'Benchmark error: ' + (err.message || err);
+  } finally {
+    $('#run').disabled = false;
   }
-  $('#table').textContent = benchTable(benchRows);
-  $('#save').disabled = false;
-  statusEl.textContent = 'Benchmark done. Measured in this tab.';
-  $('#run').disabled = false;
 });
 
 /* ── stress tests ───────────────────────────────────────── */
@@ -208,13 +215,15 @@ async function stressUnload() {
   if (!voice) return stress('unload', false, 'no installed voice');
   await reader.synthesize('Loaded again.', { model: 'sanotts', voice });
   const before = reader.sano.loadedBytes;
+  const present = reader.sano.loadedKeys.includes(voice);
   await reader.unload('sanotts', voice);
   const after = reader.sano.loadedBytes;
+  const gone = !reader.sano.loadedKeys.includes(voice);
   const t0 = now();
   await reader.synthesize('Reloaded from cache.', { model: 'sanotts', voice });
   const reloadMs = now() - t0;
-  stress('unload / reload', after === 0 && reloadMs < 3000,
-    `worker bytes ${before}→${after}, reload ${Math.round(reloadMs)} ms (cache, no network)`);}
+  stress('unload / reload', present && gone && after < before && reloadMs < 3000,
+    `worker bytes ${before}→${after}, unloaded ${gone}, reload ${Math.round(reloadMs)} ms (cache, no network)`);}
 
 async function stressCancel() {
   const ctrl = new AbortController();
@@ -262,6 +271,8 @@ async function stressSilentFailure() {
 $('#stress').addEventListener('click', async () => {
   $('#stress').disabled = true;
   statusEl.textContent = 'stress tests…';
+  stressRows.length = 0;
+  $('#stress-out tbody').innerHTML = '';
   try {
     await refreshInstalled();
     await stressRepeat();
@@ -303,17 +314,22 @@ window.__ttsBench = { benchRows, stressRows, get reader() { return reader; } };
 /* One automatic, cheap run: the first installed voice and the Urdu voice.
    Kept short so opening this page on a phone is not a surprise. */
 (async () => {
-  await boot();
-  if (installed.size) {
-    const voice = [...installed.keys()][0];
-    statusEl.textContent = `auto-benchmarking ${voice}…`;
-    const r = await benchmarkVoice(reader, { model: 'sanotts', voice, text: $('#text').value.trim(), repeats: 2 });
-    benchRows.push(r);
-    $('#table').textContent = benchTable(benchRows);
-    $('#save').disabled = false;
-    statusEl.textContent = 'Auto-benchmark done. Run the full benchmark or stress tests above.';
-  } else {
-    statusEl.textContent = 'No installed voices yet. Install one in the main app, then reload.';
+  try {
+    await boot();
+    if (installed.size) {
+      const voice = [...installed.keys()][0];
+      statusEl.textContent = `auto-benchmarking ${voice}…`;
+      const r = await benchmarkVoice(reader, { model: 'sanotts', voice, text: $('#text').value.trim(), repeats: 2 });
+      benchRows.push(r);
+      $('#table').textContent = benchTable(benchRows);
+      $('#save').disabled = false;
+      statusEl.textContent = 'Auto-benchmark done. Run the full benchmark or stress tests above.';
+    } else {
+      statusEl.textContent = 'No installed voices yet. Install one in the main app, then reload.';
+    }
+  } catch (err) {
+    log('auto-benchmark error: ' + (err.stack || err.message));
+    statusEl.textContent = 'Could not load the benchmark. See log.';
   }
 })();
 </script>

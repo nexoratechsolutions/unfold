@@ -11,7 +11,15 @@
  *             exposes it; null means not measurable here, never guessed
  */
 
-import { SANOTTS_VOICES, actualBytes } from './catalog.js';
+import { SANOTTS_VOICES, URDU_MODEL, actualBytes } from './catalog.js';
+
+export const URDU_BENCH_TEXT = 'صفحہ پڑھنے کے لیے متن میں بدل جاتا ہے۔ آپ اسے کاپی کر سکتے ہیں، تلاش کر سکتے ہیں اور سن سکتے ہیں۔';
+
+/** The Urdu voice reads Urdu script only; use an Urdu sentence when the input
+ *  has none, instead of failing every repeat. */
+export function benchTextFor(model, text) {
+  return model === 'urdu-nano' && !/\p{Script=Arabic}/u.test(text) ? URDU_BENCH_TEXT : text;
+}
 
 function now() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -34,8 +42,12 @@ export async function benchmarkVoice(reader, { model, voice, text, repeats = 2, 
   const heaps = [];
   const descriptor = model === 'custom'
     ? reader.customDescriptor({ model, voice, voiceId: voice })
-    : SANOTTS_VOICES.find((v) => v.key === voice);
-  const expectedBytes = descriptor ? actualBytes(descriptor) || descriptor.bytes || 0 : 0;
+    : model === 'urdu-nano'
+      ? URDU_MODEL
+      : SANOTTS_VOICES.find((v) => v.key === voice);
+  const expectedBytes = model === 'urdu-nano'
+    ? URDU_MODEL.weightsBytes || 0
+    : descriptor ? actualBytes(descriptor) || descriptor.bytes || 0 : 0;
 
   const fetchStart = now();
   let leg = 0;
@@ -86,6 +98,22 @@ export async function benchmarkVoice(reader, { model, voice, text, repeats = 2, 
   }
 
   const good = rows.filter((r) => !r.error && !r.system);
+  if (!good.length) {
+    // A voice that cannot speak this text (for example Urdu text limits on a
+    // Latin sentence) still needs a clear row, not null timings that crash
+    // the caller's table.
+    const firstError = rows.find((r) => r.error)?.error
+      || (rows.some((r) => r.system) ? 'the system voice produces no PCM' : 'No audio was produced.');
+    return {
+      model, voice,
+      bytes: expectedBytes || descriptor?.bytes || 0,
+      fetchMs,
+      cached: fetchMs < 120 && !!descriptor,
+      downloadLegMs: leg,
+      error: firstError,
+      rows,
+    };
+  }
   const avg = (k) => (good.length ? good.reduce((n, r) => n + (r[k] || 0), 0) / good.length : null);
   const heapAfter = await heapNow();
   const heapDelta = heapBefore != null && heapAfter != null ? heapAfter - heapBefore : null;
@@ -113,7 +141,8 @@ export async function benchmarkAll(reader, { text, voices, repeats = 2, onProgre
   const out = [];
   for (const [i, v] of voices.entries()) {
     onProgress?.({ index: i, total: voices.length, model: v.model, voice: v.voice });
-    out.push(await benchmarkVoice(reader, { model: v.model, voice: v.voice, text, repeats }));
+    const voiceText = typeof text === 'function' ? text(v) : text;
+    out.push(await benchmarkVoice(reader, { model: v.model, voice: v.voice, text: voiceText, repeats }));
   }
   return out;
 }

@@ -147,17 +147,19 @@ async function loadVoice({ key, voice, front, dec }) {
   if (!key || !voice) throw new Error('load needs a voice descriptor');
   let f = new Uint8Array(front);
   let d = new Uint8Array(dec);
-  if (voice.precision === 'f16') {
-    // The compact f16 blobs are the reference; the runtime reads f32. Done
-    // once here, then kept, instead of on every synthesis.
-    f = widenF16(f, voice.frontFloats, voice.frontMeta);
-    d = widenF16(d, voice.decFloats, voice.decMeta);
-  }
+  // frontBytes/decBytes describe the compact blob on the wire, so check them
+  // before widening f16 to the f32 the runtime reads.
   if (voice.frontBytes && f.length !== voice.frontBytes) {
     throw new Error(`front blob is ${f.length} bytes, expected ${voice.frontBytes}`);
   }
   if (voice.decBytes && d.length !== voice.decBytes) {
     throw new Error(`decoder blob is ${d.length} bytes, expected ${voice.decBytes}`);
+  }
+  if (voice.precision === 'f16') {
+    // The compact f16 blobs are the reference; the runtime reads f32. Done
+    // once here, then kept, instead of on every synthesis.
+    f = widenF16(f, voice.frontFloats, voice.frontMeta);
+    d = widenF16(d, voice.decFloats, voice.decMeta);
   }
   // Compile/validate the runtime module now rather than on the first speak,
   // so a broken module fails at install time.

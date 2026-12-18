@@ -17,7 +17,7 @@ import {
   listSamples, saveSample, deleteSample,
   validateVoicePack, inspectOnnx, onnxVerdict,
 } from './tts/custom.js';
-import { benchmarkAll, benchTable } from './tts/bench.js';
+import { benchmarkAll, benchTable, benchTextFor } from './tts/bench.js';
 import { perfLabel, allPerf } from './tts/perf.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -234,6 +234,10 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     });
     $('#studioClear')?.addEventListener('click', async () => {
       if (!confirm(`Remove ${mb1(installedBytes())} MB of cached voice weights? They re-download on next use.`)) return;
+      for (const key of [...(reader.sano?.loadedKeys || [])]) {
+        try { await reader.unload('sanotts', key); } catch {}
+      }
+      try { await reader.unload('urdu-nano', 'urdu-nano'); } catch {}
       await clearAll();
       await load();
       render();
@@ -681,7 +685,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     const text = getText()?.slice(0, 260) || 'The quick brown fox jumps over the lazy dog, and then reads the page aloud.';
     ui.panes.bench.innerHTML = `
       <label class="field">
-        <span class="opt-label">Text <em>the same input for every voice</em></span>
+        <span class="opt-label">Text <em>shared by every voice; Urdu gets an Urdu sentence when this has none</em></span>
         <textarea class="input textarea" id="benchText" rows="3">${esc(text)}</textarea>
       </label>
       <div class="chips" id="benchPick">
@@ -712,7 +716,7 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
       $('#benchRun', pane).disabled = true;
       try {
         state.bench = await benchmarkAll(reader, {
-          text, voices: picks, repeats: 2,
+          text: (v) => benchTextFor(v.model, text), voices: picks, repeats: 2,
           onProgress: (p) => { out.textContent = `Running ${p.index + 1}/${p.total} · ${p.voice}…`; },
         });
         renderBenchResults(pane);
@@ -922,12 +926,17 @@ export function createStudio({ reader, getText, setStatus, onVoiceChanged }) {
     } else if (act === 'remove') {
       const voice = SANOTTS_VOICES.find((v) => v.key === btn.dataset.voice);
       if (!voice) return;
+      try { await reader.unload('sanotts', voice.key); } catch {}
       await removeVoice(voice);
       await load();
       render();
       setStatus('Voice removed from this device.');
     } else if (act === 'del-model') {
       if (!confirm('Delete this imported model from this device?')) return;
+      const model = state.custom.find((m) => m.id === btn.dataset.id);
+      for (const v of model?.voices || []) {
+        try { await reader.unload('sanotts', v.key); } catch {}
+      }
       await deleteCustomModel(btn.dataset.id);
       await load(); render(); setStatus('Imported model deleted.');
     } else if (act === 'del-profile') {

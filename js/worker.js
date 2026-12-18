@@ -90,6 +90,8 @@ function toRaw(bitmap) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bitmap, 0, 0);
   const data = ctx.getImageData(0, 0, w, h);
+  // ImageData owns its pixels; release the canvas backing store now.
+  canvas.width = 0; canvas.height = 0;
   return new tf.RawImage(new Uint8ClampedArray(data.data.buffer), w, h, 4);
 }
 

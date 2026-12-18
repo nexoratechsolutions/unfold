@@ -132,6 +132,7 @@ async function toPngBytes(bitmap) {
   canvas.getContext('2d').drawImage(bitmap, 0, 0);
   bitmap.close?.();
   const blob = await canvas.convertToBlob({ type: 'image/png' });
+  canvas.width = 0; canvas.height = 0;
   return new Uint8Array(await blob.arrayBuffer());
 }
 

@@ -36,6 +36,24 @@ export function recommendQuant(dev, pref) {
 const CACHE_NAME = 'transformers-cache';
 const MODEL_CACHE = 'unfold-models';
 
+async function responseByteLength(res) {
+  const known = Number(res.headers.get('x-unfold-bytes')) || Number(res.headers.get('content-length')) || 0;
+  if (known) return known;
+  // Old cache entries may lack a stored size. Count their stream instead of
+  // loading a 385 MB model into the JS heap just to read byteLength.
+  try {
+    const reader = res.clone().body?.getReader();
+    if (!reader) return 0;
+    let total = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value?.byteLength || 0;
+    }
+    return total;
+  } catch { return 0; }
+}
+
 async function cacheBytes(name) {
   let files = 0;
   let bytes = 0;
@@ -47,9 +65,7 @@ async function cacheBytes(name) {
     for (const req of keys) {
       const res = await cache.match(req, { ignoreSearch: true });
       if (!res) continue;
-      const len = Number(res.headers.get('x-unfold-bytes')) || Number(res.headers.get('content-length')) || 0;
-      if (len) bytes += len;
-      else bytes += (await res.clone().arrayBuffer()).byteLength;
+      bytes += await responseByteLength(res);
     }
   } catch { /* private mode, no Cache API */ }
   return { files, bytes };
@@ -115,7 +131,9 @@ export async function pageBitmap(page, maxSide = 1500) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmp, 0, 0, w, h);
     bmp.close?.();
-    return await createImageBitmap(canvas);
+    const out = await createImageBitmap(canvas);
+    canvas.width = 0; canvas.height = 0;
+    return out;
   }
 }
 
@@ -125,7 +143,9 @@ export async function pageDataUrl(page, maxSide = 1500) {
   canvas.width = bmp.width; canvas.height = bmp.height;
   canvas.getContext('2d').drawImage(bmp, 0, 0);
   bmp.close?.();
-  return canvas.toDataURL('image/jpeg', 0.86);
+  const out = canvas.toDataURL('image/jpeg', 0.86);
+  canvas.width = 0; canvas.height = 0;
+  return out;
 }
 
 /* ── 1. browser engine ───────────────────────────────────── */
@@ -218,6 +238,7 @@ export async function pagePng(page, maxSide = 2000) {
   canvas.getContext('2d').drawImage(bmp, 0, 0);
   bmp.close?.();
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  canvas.width = 0; canvas.height = 0;
   return blob.arrayBuffer();
 }
 
@@ -334,6 +355,7 @@ export class UrduOcrEngine {
     canvas.getContext('2d').drawImage(bmp, 0, 0);
     bmp.close?.();
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    canvas.width = 0; canvas.height = 0;
     const bytes = await blob.arrayBuffer();
     return new Promise((resolve, reject) => {
       this.job = { resolve, reject };
